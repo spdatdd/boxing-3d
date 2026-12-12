@@ -11,6 +11,12 @@ export class Arena {
     this.halfRing = this.ringSize / 2;
     this.time = 0;
 
+    // Lưu danh sách dây đài để tạo hiệu ứng rung khi Knockdown / K.O.
+    this.ropes = [];
+    this.ropeShakeTimer = 0;
+    this.ropeShakeDuration = 0.75;
+    this.ropeShakeIntensity = 0;
+
     this.crowdData = [];
     this.dummy = new THREE.Object3D();
 
@@ -134,6 +140,7 @@ export class Arena {
         const rope = this.sm.createOutlinedMesh(g, color, 1.15);
         rope.position.set(0, y, zPos);
         this.root.add(rope);
+        this.ropes.push({ mesh: rope, baseY: y, phase: idx * 0.9 + zPos });
       });
 
       [-cornerOffset, cornerOffset].forEach((xPos) => {
@@ -142,6 +149,7 @@ export class Arena {
         const rope = this.sm.createOutlinedMesh(g, color, 1.15);
         rope.position.set(xPos, y, 0);
         this.root.add(rope);
+        this.ropes.push({ mesh: rope, baseY: y, phase: idx * 0.9 + xPos + 1.5 });
       });
     });
 
@@ -156,6 +164,32 @@ export class Arena {
       strap.position.set(x, y, z);
       this.root.add(strap);
     });
+  }
+
+  triggerRopeShake(intensity = 0.07, duration = 0.75) {
+    this.ropeShakeIntensity = Math.max(this.ropeShakeIntensity, intensity);
+    this.ropeShakeDuration = duration;
+    this.ropeShakeTimer = duration;
+  }
+
+  updateRopes(dt) {
+    if (this.ropeShakeTimer <= 0) return;
+    this.ropeShakeTimer = Math.max(0, this.ropeShakeTimer - dt);
+    const decay = this.ropeShakeTimer / Math.max(0.001, this.ropeShakeDuration);
+
+    for (let i = 0; i < this.ropes.length; i++) {
+      const r = this.ropes[i];
+      if (this.ropeShakeTimer <= 0) {
+        r.mesh.position.y = r.baseY;
+      } else {
+        const wave = Math.sin(this.time * 42 + r.phase);
+        r.mesh.position.y = r.baseY + wave * this.ropeShakeIntensity * decay;
+      }
+    }
+
+    if (this.ropeShakeTimer <= 0) {
+      this.ropeShakeIntensity = 0;
+    }
   }
 
   buildStadiumAndStands() {
@@ -324,6 +358,7 @@ export class Arena {
 
   update(dt) {
     this.time += dt;
+    this.updateRopes(dt);
     this.updateAudienceMatrices();
   }
 }

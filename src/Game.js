@@ -49,7 +49,6 @@ export class Game {
     this.koEndTimer = 0;
     this.maxCombo = 0;
 
-    // Hiệu ứng Slow-Motion khi K.O. & bộ đếm bước chân
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.footstepTimer = 0;
@@ -93,6 +92,8 @@ export class Game {
   setOpponent(presetKey) {
     this.selectedOpponent = presetKey;
     this.opponent.applyPreset(presetKey);
+    const profile = this.opponentAI.getProfile();
+    this.combatSystem.oppMaxHealth = profile.maxHealth;
   }
 
   triggerSlowMo(duration = 1.2, scale = 0.28) {
@@ -156,6 +157,7 @@ export class Game {
   resetFightEntities() {
     this.playerArms.setGloveColor(this.selectedGlove);
     this.opponent.applyPreset(this.selectedOpponent);
+    this.combatSystem.oppMaxHealth = this.opponentAI.getProfile().maxHealth;
     this.boxingCtrl.reset();
     this.opponent.reset();
     this.combatSystem.reset();
@@ -287,7 +289,6 @@ export class Game {
       this.maxCombo = this.boxingCtrl.comboCount;
     }
 
-    // Kích hoạt âm thanh & hiệu ứng theo sự kiện chiến đấu
     if (ev.type === 'playerHit') {
       this.audio.playPunchHit(false, false);
     } else if (ev.type === 'critHit') {
@@ -303,10 +304,12 @@ export class Game {
     } else if (ev.type === 'oppKnockdown') {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(1.4);
+      this.arena.triggerRopeShake(0.04, 0.45);
     } else if (ev.type === 'oppKO' || ev.type === 'playerKO') {
       this.audio.playPunchHit(true, true);
       this.audio.playBell(3);
       this.audio.playCrowdCheer(1.8);
+      this.arena.triggerRopeShake(0.085, 0.9);
       this.triggerSlowMo(1.25, 0.26);
       this.koEndTimer = 1.65;
     }
@@ -364,7 +367,6 @@ export class Game {
       return;
     }
 
-    // Tiếng bước chân nhịp nhàng khi đối thủ di chuyển quanh võ đài
     if (this.opponent.state === 'move') {
       this.footstepTimer -= realDt;
       if (this.footstepTimer <= 0) {

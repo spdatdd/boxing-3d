@@ -15,722 +15,1096 @@ const files = {
 - [x] Giai đoạn 5: OpponentAI.js (11 trạng thái AI, di chuyển võ đài, combo, phòng thủ/né, phản công, Knockdown/Get Up/KO)
 - [x] Giai đoạn 6: HUD.js (7 màn hình Menu + đồng hồ/hiệp/điểm/combo) + MobileControls.js (đa chạm tối ưu mobile)
 - [x] Giai đoạn 7: AudioManager.js (Web Audio arcade) + Slow-Motion K.O. + Cài đặt SFX/BGM
+- [x] Tinh chỉnh hậu MVP: Vệt đấm (Punch Trail), rung dây võ đài khi Knockdown/K.O. và cân bằng 4 đối thủ AI
 `,
 
-  'index.html': `<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Arcade Boxing 3D</title>
-  <link rel="stylesheet" href="./style.css?v=7" />
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
-    }
+  'src/Arena.js': `import * as THREE from 'three';
+
+export class Arena {
+  constructor(sceneManager) {
+    this.sm = sceneManager;
+    this.scene = sceneManager.scene;
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
+
+    this.ringSize = 6.4;
+    this.halfRing = this.ringSize / 2;
+    this.time = 0;
+
+    // Lưu danh sách dây đài để tạo hiệu ứng rung khi Knockdown / K.O.
+    this.ropes = [];
+    this.ropeShakeTimer = 0;
+    this.ropeShakeDuration = 0.75;
+    this.ropeShakeIntensity = 0;
+
+    this.crowdData = [];
+    this.dummy = new THREE.Object3D();
+
+    this.buildPlatformAndMat();
+    this.buildCornersAndRopes();
+    this.buildStadiumAndStands();
+    this.buildOverheadLights();
+    this.buildAudience();
   }
-  </script>
-</head>
-<body>
-  <canvas id="game-canvas"></canvas>
 
-  <div id="error-overlay" class="hidden"></div>
-  <div id="screen-flash"></div>
-  <div id="floating-layer"></div>
+  createRingMatTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
 
-  <div id="round-banner" class="hidden">
-    <div id="round-banner-title">HIỆP 1</div>
-    <div id="round-banner-sub">FIGHT!</div>
-  </div>
+    ctx.fillStyle = '#1f5fa8';
+    ctx.fillRect(0, 0, 512, 512);
 
-  <!-- 1. HUD CHIẾN ĐẤU -->
-  <div id="fight-hud" class="hidden">
-    <div class="hud-top">
-      <div class="fighter-hud">
-        <div class="bar-label">
-          <span>BẠN</span>
-          <span id="p-hp-val">100</span>
-        </div>
-        <div class="bar-track"><div id="p-hp-fill" class="bar-fill hp-player"></div></div>
-        <div class="bar-track thin"><div id="p-st-fill" class="bar-fill st-player"></div></div>
-        <div class="score-line">ĐIỂM: <span id="hud-score">0</span></div>
-      </div>
+    ctx.strokeStyle = '#e63946';
+    ctx.lineWidth = 28;
+    ctx.strokeRect(22, 22, 468, 468);
 
-      <div class="hud-center">
-        <div class="round-pill" id="hud-round">HIỆP 1/3</div>
-        <div class="timer-box" id="hud-timer">01:30</div>
-        <button id="btn-pause" class="icon-btn" aria-label="Tạm dừng">❚❚</button>
-      </div>
+    ctx.strokeStyle = '#f8f9fa';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(42, 42, 428, 428);
 
-      <div class="fighter-hud right">
-        <div class="bar-label">
-          <span id="o-hp-val">120</span>
-          <span id="o-name">IRON JAW</span>
-        </div>
-        <div class="bar-track"><div id="o-hp-fill" class="bar-fill hp-opp"></div></div>
-        <div class="bar-track thin"><div id="o-stun-fill" class="bar-fill stun-opp"></div></div>
-        <div class="score-line right">CHOÁNG</div>
-      </div>
-    </div>
+    ctx.beginPath();
+    ctx.arc(256, 256, 108, 0, Math.PI * 2);
+    ctx.fillStyle = '#174882';
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#ffd166';
+    ctx.stroke();
 
-    <div id="combo-badge" class="hidden">
-      <span id="combo-count">x2</span>
-      <small>COMBO</small>
-    </div>
-  </div>
+    ctx.beginPath();
+    ctx.arc(256, 256, 86, 0, Math.PI * 2);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
 
-  <!-- 2. ĐIỀU KHIỂN CẢM ỨNG MOBILE -->
-  <div id="mobile-controls" class="hidden">
-    <div class="touch-cluster left-cluster">
-      <button class="touch-btn def-btn" data-action="dodgeLeft">◄<span>NÉ TRÁI</span></button>
-      <button class="touch-btn block-btn" data-action="block">⛨<span>ĐỠ</span></button>
-      <button class="touch-btn def-btn" data-action="dodgeRight">►<span>NÉ PHẢI</span></button>
-    </div>
-    <div class="touch-cluster right-cluster">
-      <button class="touch-btn atk-btn jab" data-action="jab">JAB<span>NHANH</span></button>
-      <button class="touch-btn atk-btn cross" data-action="cross">CROSS<span>THẲNG</span></button>
-      <button class="touch-btn atk-btn hook" data-action="hook">HOOK<span>XUYÊN THỦ</span></button>
-      <button class="touch-btn atk-btn upper" data-action="uppercut">UPPER<span>MẠNH</span></button>
-    </div>
-  </div>
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '900 32px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ARCADE', 256, 240);
 
-  <!-- 3. MAIN MENU -->
-  <div id="screen-menu" class="menu-overlay">
-    <div class="arcade-card">
-      <div class="game-tag">FIRST-PERSON 3D</div>
-      <h1 class="game-title">ARCADE<br /><span>BOXING</span></h1>
-      <p class="menu-subtitle">ĐẤU ĐÀI CEL-SHADING • MOBILE &amp; DESKTOP</p>
-      <div class="menu-actions">
-        <button id="btn-menu-play" class="arcade-btn primary">VÀO ĐẤU</button>
-        <button id="btn-menu-settings" class="arcade-btn secondary">CÀI ĐẶT</button>
-      </div>
-      <div class="controls-hint">
-        Desktop: <b>J</b> Jab • <b>K</b> Cross • <b>U</b> Hook • <b>I</b> Upper • <b>Space</b> Đỡ • <b>A/D</b> Né • <b>Esc</b> Dừng
-      </div>
-    </div>
-  </div>
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 28px system-ui, sans-serif';
+    ctx.fillText('BOXING', 256, 274);
 
-  <!-- 4. CHỌN ĐỐI THỦ & MÀU GĂNG -->
-  <div id="screen-select" class="menu-overlay hidden">
-    <div class="arcade-card wide select-card">
-      <h2 class="panel-title">CHỌN TRẬN ĐẤU</h2>
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.font = '800 18px system-ui, sans-serif';
+    ctx.fillText('★ KNOCKOUT CLUB ★', 256, 92);
+    ctx.fillText('★ KNOCKOUT CLUB ★', 256, 420);
 
-      <div class="select-section">
-        <div class="section-label">MÀU GĂNG CỦA BẠN</div>
-        <div id="glove-picker" class="choice-row">
-          <button class="swatch-btn active" data-glove="red"><span class="dot red"></span>ĐỎ</button>
-          <button class="swatch-btn" data-glove="blue"><span class="dot blue"></span>XANH</button>
-          <button class="swatch-btn" data-glove="black"><span class="dot black"></span>ĐEN</button>
-          <button class="swatch-btn" data-glove="yellow"><span class="dot yellow"></span>VÀNG</button>
-        </div>
-      </div>
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
 
-      <div class="select-section">
-        <div class="section-label">ĐỐI THỦ AI</div>
-        <div id="opponent-picker" class="opp-grid">
-          <button class="opp-card active" data-opp="ironJaw">
-            <strong>IRON JAW</strong>
-            <small>Cân bằng • Thủ chắc</small>
-          </button>
-          <button class="opp-card" data-opp="flashKid">
-            <strong>FLASH KID</strong>
-            <small>Tốc độ cao • Né nhanh</small>
-          </button>
-          <button class="opp-card" data-opp="iceCold">
-            <strong>ICE COLD</strong>
-            <small>Phản công gắt</small>
-          </button>
-          <button class="opp-card" data-opp="goldenKing">
-            <strong>GOLDEN KING</strong>
-            <small>Boss • Combo nặng</small>
-          </button>
-        </div>
-      </div>
+  buildPlatformAndMat() {
+    const baseHeight = 0.85;
+    const baseGeo = new THREE.BoxGeometry(this.ringSize + 0.3, baseHeight, this.ringSize + 0.3);
+    const baseMesh = this.sm.createOutlinedMesh(baseGeo, 0x16213e, 1.015);
+    baseMesh.position.y = -baseHeight / 2;
+    this.root.add(baseMesh);
 
-      <div class="menu-actions row">
-        <button id="btn-select-back" class="arcade-btn secondary">QUAY LẠI</button>
-        <button id="btn-select-fight" class="arcade-btn primary">LÊN SÀN!</button>
-      </div>
-    </div>
-  </div>
+    const trimGeo = new THREE.BoxGeometry(this.ringSize + 0.34, 0.14, this.ringSize + 0.34);
+    const trimMesh = new THREE.Mesh(trimGeo, this.sm.createToonMaterial(0xe63946));
+    trimMesh.position.y = -0.12;
+    this.root.add(trimMesh);
 
-  <!-- 5. PAUSE MENU -->
-  <div id="screen-pause" class="menu-overlay hidden">
-    <div class="arcade-card">
-      <h2 class="panel-title">TẠM DỪNG</h2>
-      <div class="menu-actions">
-        <button id="btn-pause-resume" class="arcade-btn primary">TIẾP TỤC</button>
-        <button id="btn-pause-restart" class="arcade-btn warn">ĐẤU LẠI</button>
-        <button id="btn-pause-settings" class="arcade-btn secondary">CÀI ĐẶT</button>
-        <button id="btn-pause-menu" class="arcade-btn danger">MENU CHÍNH</button>
-      </div>
-    </div>
-  </div>
+    const matGeo = new THREE.PlaneGeometry(this.ringSize, this.ringSize);
+    matGeo.rotateX(-Math.PI / 2);
+    const matMaterial = new THREE.MeshToonMaterial({
+      map: this.createRingMatTexture(),
+      gradientMap: this.sm.toonGradient
+    });
+    const matMesh = new THREE.Mesh(matGeo, matMaterial);
+    matMesh.position.y = 0.003;
+    matMesh.receiveShadow = true;
+    this.root.add(matMesh);
+  }
 
-  <!-- 6. VICTORY / DEFEAT -->
-  <div id="screen-result" class="menu-overlay hidden">
-    <div class="arcade-card">
-      <div id="result-badge" class="result-badge victory">CHIẾN THẮNG!</div>
-      <h2 id="result-title" class="panel-title">K.O. ĐỐI THỦ</h2>
-      <div class="result-stats">
-        <div><span>ĐIỂM SỐ</span><strong id="res-score">0</strong></div>
-        <div><span>COMBO MAX</span><strong id="res-combo">x0</strong></div>
-        <div><span>HIỆP KẾT THÚC</span><strong id="res-round">1</strong></div>
-      </div>
-      <div class="menu-actions">
-        <button id="btn-result-rematch" class="arcade-btn primary">ĐẤU LẠI</button>
-        <button id="btn-result-select" class="arcade-btn warn">ĐỔI ĐỐI THỦ</button>
-        <button id="btn-result-menu" class="arcade-btn secondary">MENU CHÍNH</button>
-      </div>
-    </div>
-  </div>
+  buildCornersAndRopes() {
+    const cornerOffset = this.halfRing - 0.08;
+    const corners = [
+      { x: -cornerOffset, z: -cornerOffset, color: 0xe63946 },
+      { x: cornerOffset, z: cornerOffset, color: 0x1d70ff },
+      { x: cornerOffset, z: -cornerOffset, color: 0xf8f9fa },
+      { x: -cornerOffset, z: cornerOffset, color: 0xf8f9fa }
+    ];
 
-  <!-- 7. SETTINGS -->
-  <div id="screen-settings" class="menu-overlay hidden">
-    <div class="arcade-card">
-      <h2 class="panel-title">CÀI ĐẶT</h2>
-      <div class="settings-list">
-        <label class="setting-row">
-          <span>Âm thanh hiệu ứng (SFX)</span>
-          <input id="set-sfx" type="checkbox" checked />
-        </label>
-        <label class="setting-row">
-          <span>Nhạc nền Arcade (BGM)</span>
-          <input id="set-bgm" type="checkbox" checked />
-        </label>
-        <label class="setting-row">
-          <span>Chất lượng đồ họa</span>
-          <select id="set-quality">
-            <option value="high">Cao (Nét nhất)</option>
-            <option value="medium" selected>Trung bình (60 FPS)</option>
-            <option value="low">Thấp (Tiết kiệm pin)</option>
-          </select>
-        </label>
-        <label class="setting-row">
-          <span>Đổ bóng 3D</span>
-          <input id="set-shadows" type="checkbox" checked />
-        </label>
-        <label class="setting-row">
-          <span>Nút cảm ứng Mobile</span>
-          <select id="set-touch">
-            <option value="auto" selected>Tự động</option>
-            <option value="show">Luôn hiện</option>
-            <option value="hide">Ẩn</option>
-          </select>
-        </label>
-      </div>
-      <div class="menu-actions">
-        <button id="btn-settings-close" class="arcade-btn primary">XONG</button>
-      </div>
-    </div>
-  </div>
+    const postGeo = new THREE.CylinderGeometry(0.065, 0.065, 1.62, 8);
+    const padGeo = new THREE.BoxGeometry(0.24, 1.24, 0.24);
 
-  <script>
-    (function () {
-      function showFatalError(msg) {
-        var box = document.getElementById('error-overlay');
-        if (!box) return;
-        box.classList.remove('hidden');
-        box.textContent = 'LỖI KHỞI CHẠY: ' + msg;
+    corners.forEach((c) => {
+      const post = this.sm.createOutlinedMesh(postGeo, 0xadb5bd, 1.08);
+      post.position.set(c.x, 0.81, c.z);
+      this.root.add(post);
+
+      const pad = this.sm.createOutlinedMesh(padGeo, c.color, 1.07);
+      pad.position.set(c.x * 0.96, 0.78, c.z * 0.96);
+      pad.lookAt(0, 0.78, 0);
+      this.root.add(pad);
+    });
+
+    const ropeHeights = [0.38, 0.72, 1.06, 1.4];
+    const ropeColors = [0xe63946, 0xf8f9fa, 0x1d70ff, 0xf8f9fa];
+    const ropeSpan = cornerOffset * 2;
+    const ropeGeo = new THREE.CylinderGeometry(0.024, 0.024, ropeSpan, 6);
+
+    ropeHeights.forEach((y, idx) => {
+      const color = ropeColors[idx];
+
+      [-cornerOffset, cornerOffset].forEach((zPos) => {
+        const g = ropeGeo.clone();
+        g.rotateZ(Math.PI / 2);
+        const rope = this.sm.createOutlinedMesh(g, color, 1.15);
+        rope.position.set(0, y, zPos);
+        this.root.add(rope);
+        this.ropes.push({ mesh: rope, baseY: y, phase: idx * 0.9 + zPos });
+      });
+
+      [-cornerOffset, cornerOffset].forEach((xPos) => {
+        const g = ropeGeo.clone();
+        g.rotateX(Math.PI / 2);
+        const rope = this.sm.createOutlinedMesh(g, color, 1.15);
+        rope.position.set(xPos, y, 0);
+        this.root.add(rope);
+        this.ropes.push({ mesh: rope, baseY: y, phase: idx * 0.9 + xPos + 1.5 });
+      });
+    });
+
+    const strapGeo = new THREE.BoxGeometry(0.05, 1.1, 0.05);
+    [
+      [0, 0.88, -cornerOffset],
+      [0, 0.88, cornerOffset],
+      [-cornerOffset, 0.88, 0],
+      [cornerOffset, 0.88, 0]
+    ].forEach(([x, y, z]) => {
+      const strap = new THREE.Mesh(strapGeo, this.sm.createToonMaterial(0x111111));
+      strap.position.set(x, y, z);
+      this.root.add(strap);
+    });
+  }
+
+  triggerRopeShake(intensity = 0.07, duration = 0.75) {
+    this.ropeShakeIntensity = Math.max(this.ropeShakeIntensity, intensity);
+    this.ropeShakeDuration = duration;
+    this.ropeShakeTimer = duration;
+  }
+
+  updateRopes(dt) {
+    if (this.ropeShakeTimer <= 0) return;
+    this.ropeShakeTimer = Math.max(0, this.ropeShakeTimer - dt);
+    const decay = this.ropeShakeTimer / Math.max(0.001, this.ropeShakeDuration);
+
+    for (let i = 0; i < this.ropes.length; i++) {
+      const r = this.ropes[i];
+      if (this.ropeShakeTimer <= 0) {
+        r.mesh.position.y = r.baseY;
+      } else {
+        const wave = Math.sin(this.time * 42 + r.phase);
+        r.mesh.position.y = r.baseY + wave * this.ropeShakeIntensity * decay;
       }
-      window.addEventListener('error', function (e) {
-        showFatalError(e.message || 'Lỗi JavaScript không xác định');
+    }
+
+    if (this.ropeShakeTimer <= 0) {
+      this.ropeShakeIntensity = 0;
+    }
+  }
+
+  buildStadiumAndStands() {
+    const arenaFloorGeo = new THREE.PlaneGeometry(42, 42);
+    arenaFloorGeo.rotateX(-Math.PI / 2);
+    const arenaFloor = new THREE.Mesh(arenaFloorGeo, this.sm.createToonMaterial(0x12172b));
+    arenaFloor.position.y = -0.85;
+    this.root.add(arenaFloor);
+
+    const tierCount = 4;
+    for (let t = 0; t < tierCount; t++) {
+      const dist = 5.6 + t * 1.45;
+      const height = 0.7 + t * 0.65;
+      const length = (dist + 1.2) * 2;
+      const stepColor = t % 2 === 0 ? 0x222c4c : 0x1b233d;
+
+      const longBox = new THREE.BoxGeometry(length, height, 1.4);
+      const sideBox = new THREE.BoxGeometry(1.4, height, length - 2.8);
+
+      [-dist, dist].forEach((z) => {
+        const m = new THREE.Mesh(longBox, this.sm.createToonMaterial(stepColor));
+        m.position.set(0, -0.85 + height / 2, z);
+        this.root.add(m);
       });
-      window.addEventListener('unhandledrejection', function (e) {
-        var reason = e.reason && e.reason.message ? e.reason.message : String(e.reason);
-        showFatalError(reason);
-      });
-    })();
-  </script>
-  <script type="module" src="./src/main.js?v=7"></script>
-</body>
-</html>
-`,
 
-  'src/AudioManager.js': `export class AudioManager {
-  constructor() {
-    this.ctx = null;
-    this.noiseBuffer = null;
-    this.sfxEnabled = true;
-    this.bgmEnabled = true;
-
-    this.bgmTimer = null;
-    this.bgmStep = 0;
-  }
-
-  // Mở khóa AudioContext sau thao tác chạm/phím đầu tiên của người dùng
-  unlock() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
-      this.noiseBuffer = this.createNoiseBuffer();
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-  }
-
-  createNoiseBuffer() {
-    const length = this.ctx.sampleRate * 1.5;
-    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-    return buffer;
-  }
-
-  setSfxEnabled(enabled) {
-    this.sfxEnabled = enabled;
-  }
-
-  setBgmEnabled(enabled) {
-    this.bgmEnabled = enabled;
-    if (!enabled) this.stopBGM();
-  }
-
-  // 1. Tiếng đấm trúng (nhẹ / nặng / crit)
-  playPunchHit(heavy = false, crit = false) {
-    if (!this.sfxEnabled || !this.ctx) return;
-    const now = this.ctx.currentTime;
-
-    // Lực trầm (sub thump)
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = crit ? 'sawtooth' : 'triangle';
-    osc.frequency.setValueAtTime(heavy ? 150 : 180, now);
-    osc.frequency.exponentialRampToValueAtTime(36, now + (heavy ? 0.16 : 0.1));
-
-    gain.gain.setValueAtTime(crit ? 0.42 : heavy ? 0.34 : 0.25, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.18 : 0.12));
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.2);
-
-    // Tiếng đập găng (noise burst)
-    if (this.noiseBuffer) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(crit ? 1400 : 850, now);
-      filter.Q.setValueAtTime(1.2, now);
-
-      const nGain = this.ctx.createGain();
-      nGain.gain.setValueAtTime(crit ? 0.35 : 0.22, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-
-      src.connect(filter);
-      filter.connect(nGain);
-      nGain.connect(this.ctx.destination);
-      src.start(now);
-      src.stop(now + 0.1);
-    }
-  }
-
-  // 2. Tiếng đỡ đòn
-  playBlock() {
-    if (!this.sfxEnabled || !this.ctx) return;
-    const now = this.ctx.currentTime;
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(85, now + 0.08);
-
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.1);
-  }
-
-  // 3. Tiếng vung tay / né đòn
-  playWhoosh() {
-    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
-    const now = this.ctx.currentTime;
-
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(420, now);
-    filter.frequency.exponentialRampToValueAtTime(1250, now + 0.09);
-    filter.Q.setValueAtTime(2.0, now);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ctx.destination);
-    src.start(now);
-    src.stop(now + 0.12);
-  }
-
-  // 4. Tiếng bước chân trên thảm võ đài
-  playFootstep() {
-    if (!this.sfxEnabled || !this.ctx) return;
-    const now = this.ctx.currentTime;
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(105, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.045);
-
-    gain.gain.setValueAtTime(0.07, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.06);
-  }
-
-  // 5. Tiếng chuông bắt đầu / kết thúc hiệp / K.O.
-  playBell(strikes = 1) {
-    if (!this.sfxEnabled || !this.ctx) return;
-    const harmonics = [780, 1210, 1890, 2620];
-
-    for (let s = 0; s < strikes; s++) {
-      const start = this.ctx.currentTime + s * 0.24;
-      harmonics.forEach((freq, idx) => {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, start);
-
-        const vol = 0.18 / (idx + 1);
-        gain.gain.setValueAtTime(vol, start);
-        gain.gain.exponentialRampToValueAtTime(0.0008, start + 1.15);
-
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(start);
-        osc.stop(start + 1.2);
+      [-dist, dist].forEach((x) => {
+        const m = new THREE.Mesh(sideBox, this.sm.createToonMaterial(stepColor));
+        m.position.set(x, -0.85 + height / 2, 0);
+        this.root.add(m);
       });
     }
+
+    const bannerMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c });
+    const bannerGeo = new THREE.BoxGeometry(18, 0.55, 0.2);
+    [
+      [0, 3.2, -11.2, 0],
+      [0, 3.2, 11.2, 0],
+      [-11.2, 3.2, 0, Math.PI / 2],
+      [11.2, 3.2, 0, Math.PI / 2]
+    ].forEach(([x, y, z, ry]) => {
+      const banner = new THREE.Mesh(bannerGeo, bannerMat);
+      banner.position.set(x, y, z);
+      banner.rotation.y = ry;
+      this.root.add(banner);
+    });
   }
 
-  // 6. Tiếng khán giả cổ vũ
-  playCrowdCheer(duration = 1.1) {
-    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
-    const now = this.ctx.currentTime;
+  buildOverheadLights() {
+    const rigY = 4.6;
+    const rigSize = 6.2;
 
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    src.loop = true;
+    const barGeoX = new THREE.BoxGeometry(rigSize, 0.16, 0.16);
+    const barGeoZ = new THREE.BoxGeometry(0.16, 0.16, rigSize);
+    const trussMat = this.sm.createToonMaterial(0x343a40);
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(950, now);
-    filter.Q.setValueAtTime(0.75, now);
+    [-rigSize / 2, rigSize / 2].forEach((offset) => {
+      const bx = new THREE.Mesh(barGeoX, trussMat);
+      bx.position.set(0, rigY, offset);
+      const bz = new THREE.Mesh(barGeoZ, trussMat);
+      bz.position.set(offset, rigY, 0);
+      this.root.add(bx, bz);
+    });
 
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.18);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    const lampGeo = new THREE.CylinderGeometry(0.22, 0.32, 0.34, 8);
+    const beamGeo = new THREE.ConeGeometry(2.3, 4.4, 12, 1, true);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3b0,
+      transparent: true,
+      opacity: 0.06,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
 
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ctx.destination);
-    src.start(now);
-    src.stop(now + duration + 0.05);
+    [
+      [-2.4, -2.4],
+      [2.4, -2.4],
+      [-2.4, 2.4],
+      [2.4, 2.4]
+    ].forEach(([x, z]) => {
+      const lamp = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xfff8d6 }));
+      lamp.position.set(x, rigY - 0.18, z);
+      lamp.lookAt(0, 0, 0);
+      lamp.rotateX(Math.PI / 2);
+      this.root.add(lamp);
+
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.set(x * 0.55, rigY - 2.25, z * 0.55);
+      beam.lookAt(0, 0, 0);
+      beam.rotateX(-Math.PI / 2);
+      this.root.add(beam);
+    });
   }
 
-  // 7. Nhạc nền arcade boxing tổng hợp (132 BPM, nhẹ CPU)
-  startBGM() {
-    if (!this.bgmEnabled || !this.ctx || this.bgmTimer) return;
+  buildAudience() {
+    const palette = [0xe63946, 0xffd166, 0x06d6a0, 0x118ab2, 0xf77f00, 0x9b5de5, 0xf8f9fa];
 
-    const bassPattern = [110, 0, 110, 130.8, 146.8, 0, 130.8, 98];
-    const leadPattern = [440, 0, 523.25, 0, 587.33, 523.25, 440, 392];
+    for (let t = 0; t < 4; t++) {
+      const dist = 5.6 + t * 1.45;
+      const baseY = -0.85 + (0.7 + t * 0.65);
+      const span = dist - 0.8;
 
-    this.bgmTimer = setInterval(() => {
-      if (!this.bgmEnabled || !this.ctx || this.ctx.state !== 'running') return;
-      const now = this.ctx.currentTime;
-      const step = this.bgmStep % 8;
-      this.bgmStep++;
+      for (let pos = -span; pos <= span; pos += 0.78) {
+        const seats = [
+          { x: pos, z: -dist, ry: 0 },
+          { x: pos, z: dist, ry: Math.PI },
+          { x: -dist, z: pos, ry: Math.PI / 2 },
+          { x: dist, z: pos, ry: -Math.PI / 2 }
+        ];
 
-      // Bass synth
-      const bassFreq = bassPattern[step];
-      if (bassFreq > 0) {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(bassFreq, now);
-        gain.gain.setValueAtTime(0.04, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.19);
+        seats.forEach((s) => {
+          if (Math.random() < 0.12) return;
+          this.crowdData.push({
+            x: s.x + (Math.random() - 0.5) * 0.15,
+            y: baseY,
+            z: s.z + (Math.random() - 0.5) * 0.15,
+            ry: s.ry + (Math.random() - 0.5) * 0.3,
+            phase: Math.random() * Math.PI * 2,
+            speed: 3.5 + Math.random() * 2.5,
+            shirtColor: palette[Math.floor(Math.random() * palette.length)]
+          });
+        });
       }
-
-      // Lead arcade nhẹ
-      const leadFreq = leadPattern[step];
-      if (leadFreq > 0 && this.bgmStep > 8) {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(leadFreq, now);
-        gain.gain.setValueAtTime(0.03, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.15);
-      }
-
-      // Trống kick ở nhịp chẵn
-      if (step % 2 === 0) {
-        const kick = this.ctx.createOscillator();
-        const kGain = this.ctx.createGain();
-        kick.type = 'sine';
-        kick.frequency.setValueAtTime(125, now);
-        kick.frequency.exponentialRampToValueAtTime(38, now + 0.08);
-        kGain.gain.setValueAtTime(0.08, now);
-        kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-        kick.connect(kGain);
-        kGain.connect(this.ctx.destination);
-        kick.start(now);
-        kick.stop(now + 0.1);
-      }
-    }, 227);
-  }
-
-  stopBGM() {
-    if (this.bgmTimer) {
-      clearInterval(this.bgmTimer);
-      this.bgmTimer = null;
     }
+
+    const count = this.crowdData.length;
+    const bodyGeo = new THREE.BoxGeometry(0.42, 0.52, 0.28);
+    const headGeo = new THREE.BoxGeometry(0.26, 0.26, 0.26);
+
+    const bodyMat = new THREE.MeshToonMaterial({ gradientMap: this.sm.toonGradient });
+    const headMat = new THREE.MeshToonMaterial({ color: 0xf1b892, gradientMap: this.sm.toonGradient });
+
+    this.bodyInstanced = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
+    this.headInstanced = new THREE.InstancedMesh(headGeo, headMat, count);
+
+    const color = new THREE.Color();
+    this.crowdData.forEach((c, i) => {
+      color.setHex(c.shirtColor);
+      this.bodyInstanced.setColorAt(i, color);
+    });
+    if (this.bodyInstanced.instanceColor) {
+      this.bodyInstanced.instanceColor.needsUpdate = true;
+    }
+
+    this.root.add(this.bodyInstanced, this.headInstanced);
+    this.updateAudienceMatrices();
+  }
+
+  updateAudienceMatrices() {
+    for (let i = 0; i < this.crowdData.length; i++) {
+      const c = this.crowdData[i];
+      const bounce = Math.max(0, Math.sin(this.time * c.speed + c.phase)) * 0.09;
+
+      this.dummy.position.set(c.x, c.y + 0.26 + bounce, c.z);
+      this.dummy.rotation.set(0, c.ry, 0);
+      this.dummy.updateMatrix();
+      this.bodyInstanced.setMatrixAt(i, this.dummy.matrix);
+
+      this.dummy.position.set(c.x, c.y + 0.68 + bounce * 1.15, c.z);
+      this.dummy.updateMatrix();
+      this.headInstanced.setMatrixAt(i, this.dummy.matrix);
+    }
+
+    this.bodyInstanced.instanceMatrix.needsUpdate = true;
+    this.headInstanced.instanceMatrix.needsUpdate = true;
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.updateRopes(dt);
+    this.updateAudienceMatrices();
   }
 }
 `,
 
-  'src/HUD.js': `export class HUD {
-  constructor(callbacks) {
-    this.cb = callbacks || {};
+  'src/PlayerArms.js': `import * as THREE from 'three';
+import { AnimationController, lerpPose } from './AnimationController.js';
 
-    this.screens = {
-      menu: document.getElementById('screen-menu'),
-      select: document.getElementById('screen-select'),
-      pause: document.getElementById('screen-pause'),
-      result: document.getElementById('screen-result'),
-      settings: document.getElementById('screen-settings')
+export const GLOVE_COLORS = {
+  red: 0xe63946,
+  blue: 0x1d70ff,
+  black: 0x262930,
+  yellow: 0xffc300
+};
+
+export class PlayerArms {
+  constructor(sceneManager, camera) {
+    this.sceneManager = sceneManager;
+    this.root = new THREE.Group();
+    camera.add(this.root);
+
+    this.anim = new AnimationController();
+    this.time = 0;
+    this.isBlocking = false;
+    this.isKnockedOut = false;
+    this.dodgeTilt = 0;
+    this.hitTimer = 0;
+    this.currentGloveHex = GLOVE_COLORS.red;
+
+    this.arms = {
+      left: this.buildArm(-1, GLOVE_COLORS.red),
+      right: this.buildArm(1, GLOVE_COLORS.red)
     };
 
-    this.fightHud = document.getElementById('fight-hud');
-    this.floatingLayer = document.getElementById('floating-layer');
-    this.screenFlash = document.getElementById('screen-flash');
-    this.roundBanner = document.getElementById('round-banner');
-    this.roundBannerTitle = document.getElementById('round-banner-title');
-    this.roundBannerSub = document.getElementById('round-banner-sub');
-
-    this.els = {
-      pHpFill: document.getElementById('p-hp-fill'),
-      pHpVal: document.getElementById('p-hp-val'),
-      pStFill: document.getElementById('p-st-fill'),
-      oHpFill: document.getElementById('o-hp-fill'),
-      oHpVal: document.getElementById('o-hp-val'),
-      oName: document.getElementById('o-name'),
-      oStunFill: document.getElementById('o-stun-fill'),
-      round: document.getElementById('hud-round'),
-      timer: document.getElementById('hud-timer'),
-      score: document.getElementById('hud-score'),
-      comboBadge: document.getElementById('combo-badge'),
-      comboCount: document.getElementById('combo-count'),
-      resBadge: document.getElementById('result-badge'),
-      resTitle: document.getElementById('result-title'),
-      resScore: document.getElementById('res-score'),
-      resCombo: document.getElementById('res-combo'),
-      resRound: document.getElementById('res-round'),
-      setSfx: document.getElementById('set-sfx'),
-      setBgm: document.getElementById('set-bgm'),
-      setQuality: document.getElementById('set-quality'),
-      setShadows: document.getElementById('set-shadows'),
-      setTouch: document.getElementById('set-touch')
+    this.poses = this.createPosePresets();
+    this.currentPose = {
+      left: { ...this.poses.left.idle },
+      right: { ...this.poses.right.idle }
     };
 
-    this.flashTimeout = null;
-    this.bannerTimeout = null;
-    this.bindMenuEvents();
+    // Pool hiệu ứng vệt đấm (Punch Trail) nhẹ cho mobile
+    this.trailPool = [];
+    this.trailSpawnTimer = 0;
+    this.initTrailPool();
   }
 
-  bindClick(id, fn) {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener('click', fn);
-  }
-
-  bindMenuEvents() {
-    this.bindClick('btn-menu-play', () => this.cb.onOpenSelect?.());
-    this.bindClick('btn-menu-settings', () => this.cb.onOpenSettings?.('menu'));
-
-    this.bindClick('btn-select-back', () => this.cb.onOpenMenu?.());
-    this.bindClick('btn-select-fight', () => this.cb.onStartFight?.());
-
-    this.bindClick('btn-pause', () => this.cb.onTogglePause?.());
-    this.bindClick('btn-pause-resume', () => this.cb.onTogglePause?.());
-    this.bindClick('btn-pause-restart', () => this.cb.onRestartFight?.());
-    this.bindClick('btn-pause-settings', () => this.cb.onOpenSettings?.('pause'));
-    this.bindClick('btn-pause-menu', () => this.cb.onOpenMenu?.());
-
-    this.bindClick('btn-result-rematch', () => this.cb.onRestartFight?.());
-    this.bindClick('btn-result-select', () => this.cb.onOpenSelect?.());
-    this.bindClick('btn-result-menu', () => this.cb.onOpenMenu?.());
-
-    this.bindClick('btn-settings-close', () => this.cb.onCloseSettings?.());
-
-    const gloveBtns = document.querySelectorAll('#glove-picker .swatch-btn');
-    gloveBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        gloveBtns.forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        this.cb.onSelectGlove?.(btn.dataset.glove);
+  initTrailPool() {
+    const geo = new THREE.SphereGeometry(0.11, 8, 6);
+    for (let i = 0; i < 20; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: this.currentGloveHex,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false
       });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      this.sceneManager.scene.add(mesh);
+      this.trailPool.push({ mesh, life: 0, maxLife: 0.14 });
+    }
+  }
+
+  spawnTrailGhost(worldPos, isHeavy) {
+    const slot = this.trailPool.find((t) => t.life <= 0);
+    if (!slot) return;
+    slot.life = isHeavy ? 0.16 : 0.12;
+    slot.maxLife = slot.life;
+    slot.mesh.position.copy(worldPos);
+    slot.mesh.scale.setScalar(isHeavy ? 1.15 : 0.92);
+    slot.mesh.material.color.setHex(isHeavy ? 0xffd166 : this.currentGloveHex);
+    slot.mesh.material.opacity = isHeavy ? 0.55 : 0.42;
+    slot.mesh.visible = true;
+  }
+
+  updateTrails(dt) {
+    this.trailSpawnTimer -= dt;
+    if (this.trailSpawnTimer <= 0) {
+      let spawned = false;
+      for (const side of ['left', 'right']) {
+        const track = this.anim.getTrack(side);
+        if (track && track.progress >= 0.22 && track.progress <= 0.54) {
+          const isHeavy = track.type === 'hook' || track.type === 'uppercut';
+          this.spawnTrailGhost(this.getGloveWorldPosition(side), isHeavy);
+          spawned = true;
+        }
+      }
+      if (spawned) this.trailSpawnTimer = 0.022;
+    }
+
+    for (let i = 0; i < this.trailPool.length; i++) {
+      const t = this.trailPool[i];
+      if (t.life <= 0) continue;
+      t.life -= dt;
+      if (t.life <= 0) {
+        t.mesh.visible = false;
+        continue;
+      }
+      const ratio = t.life / t.maxLife;
+      t.mesh.scale.setScalar(0.35 + ratio * 0.75);
+      t.mesh.material.opacity = ratio * 0.48;
+    }
+  }
+
+  buildArm(side, gloveColor) {
+    const skinColor = 0xf1b892;
+    const cuffColor = 0xf8f9fa;
+
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.44, -0.58, -0.06);
+    this.root.add(shoulder);
+
+    const upperGeo = new THREE.CylinderGeometry(0.068, 0.058, 0.36, 8);
+    upperGeo.rotateX(Math.PI / 2);
+    const upperArm = this.sceneManager.createOutlinedMesh(upperGeo, skinColor, 1.08);
+    upperArm.position.z = -0.18;
+    shoulder.add(upperArm);
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, 0, -0.36);
+    shoulder.add(elbow);
+
+    const foreGeo = new THREE.CylinderGeometry(0.052, 0.068, 0.34, 8);
+    foreGeo.rotateX(Math.PI / 2);
+    const forearm = this.sceneManager.createOutlinedMesh(foreGeo, skinColor, 1.08);
+    forearm.position.z = -0.17;
+    elbow.add(forearm);
+
+    const wrist = new THREE.Group();
+    wrist.position.set(0, 0, -0.34);
+    elbow.add(wrist);
+
+    const cuffGeo = new THREE.CylinderGeometry(0.066, 0.06, 0.1, 8);
+    cuffGeo.rotateX(Math.PI / 2);
+    const cuff = this.sceneManager.createOutlinedMesh(cuffGeo, cuffColor, 1.07);
+    cuff.position.z = -0.04;
+    wrist.add(cuff);
+
+    const gloveGeo = new THREE.SphereGeometry(0.145, 10, 8);
+    gloveGeo.scale(0.95, 0.92, 1.16);
+    const glove = this.sceneManager.createOutlinedMesh(gloveGeo, gloveColor, 1.07);
+    glove.position.z = -0.17;
+    wrist.add(glove);
+
+    const thumbGeo = new THREE.SphereGeometry(0.065, 8, 6);
+    thumbGeo.scale(0.85, 0.9, 1.25);
+    const thumb = this.sceneManager.createOutlinedMesh(thumbGeo, gloveColor, 1.09);
+    thumb.position.set(-side * 0.1, 0.02, -0.14);
+    wrist.add(thumb);
+
+    return {
+      side,
+      shoulder,
+      elbow,
+      wrist,
+      gloveMeshes: [glove.userData.mainMesh, thumb.userData.mainMesh],
+      basePos: shoulder.position.clone()
+    };
+  }
+
+  createPosePresets() {
+    const makeSide = (s) => ({
+      idle: {
+        spx: 0, spy: 0, spz: s === -1 ? -0.06 : 0.02,
+        srx: -0.14, sry: s * 0.25, srz: 0,
+        erx: 1.02, ery: s * 0.34, wrz: 0
+      },
+      block: {
+        spx: -s * 0.11, spy: 0.15, spz: -0.06,
+        srx: 0.08, sry: s * 0.38, srz: 0,
+        erx: 1.32, ery: s * 0.48, wrz: s * 0.25
+      },
+      hit: {
+        spx: s * 0.08, spy: -0.06, spz: 0.12,
+        srx: -0.35, sry: s * 0.05, srz: s * 0.2,
+        erx: 0.78, ery: s * 0.1, wrz: 0
+      },
+      ko: {
+        spx: s * 0.12, spy: -0.36, spz: 0.1,
+        srx: -0.75, sry: 0, srz: s * 0.25,
+        erx: 0.2, ery: 0, wrz: 0
+      },
+      jabWindup: {
+        spx: 0, spy: -0.02, spz: 0.08,
+        srx: -0.18, sry: s * 0.24, srz: 0,
+        erx: 1.15, ery: s * 0.36, wrz: 0
+      },
+      jabStrike: {
+        spx: -s * 0.06, spy: 0.12, spz: -0.44,
+        srx: 0.26, sry: s * 0.36, srz: 0,
+        erx: 0.12, ery: 0, wrz: -s * 0.9
+      },
+      crossWindup: {
+        spx: s * 0.08, spy: -0.03, spz: 0.14,
+        srx: -0.22, sry: s * 0.12, srz: 0,
+        erx: 1.18, ery: s * 0.3, wrz: 0
+      },
+      crossStrike: {
+        spx: -s * 0.1, spy: 0.13, spz: -0.54,
+        srx: 0.28, sry: s * 0.46, srz: 0,
+        erx: 0.08, ery: 0, wrz: -s * 1.15
+      },
+      hookWindup: {
+        spx: s * 0.16, spy: 0.06, spz: 0.06,
+        srx: 0.08, sry: -s * 0.42, srz: s * 0.3,
+        erx: 0.45, ery: s * 1.05, wrz: -s * 0.6
+      },
+      hookStrike: {
+        spx: -s * 0.04, spy: 0.16, spz: -0.44,
+        srx: 0.22, sry: s * 0.85, srz: -s * 0.15,
+        erx: 0.18, ery: s * 0.96, wrz: -s * 1.2
+      },
+      upperWindup: {
+        spx: s * 0.04, spy: -0.26, spz: 0.06,
+        srx: -0.68, sry: s * 0.16, srz: 0,
+        erx: 1.12, ery: s * 0.22, wrz: s * 0.4
+      },
+      upperStrike: {
+        spx: -s * 0.08, spy: 0.2, spz: -0.46,
+        srx: 0.52, sry: s * 0.44, srz: 0,
+        erx: 0.72, ery: s * 0.12, wrz: s * 0.75
+      }
     });
 
-    const oppBtns = document.querySelectorAll('#opponent-picker .opp-card');
-    oppBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        oppBtns.forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        this.cb.onSelectOpponent?.(btn.dataset.opp);
-      });
+    return { left: makeSide(-1), right: makeSide(1) };
+  }
+
+  setGloveColor(colorKey) {
+    const hex = GLOVE_COLORS[colorKey];
+    if (!hex) return;
+    this.currentGloveHex = hex;
+    for (const side of ['left', 'right']) {
+      this.arms[side].gloveMeshes.forEach((m) => m.material.color.setHex(hex));
+    }
+  }
+
+  punch(type, onPeak) {
+    if (this.isKnockedOut) return false;
+    this.isBlocking = false;
+
+    const map = {
+      jab: { side: 'left', dur: 0.25, w: 'jabWindup', s: 'jabStrike' },
+      cross: { side: 'right', dur: 0.33, w: 'crossWindup', s: 'crossStrike' },
+      hook: { side: 'left', dur: 0.39, w: 'hookWindup', s: 'hookStrike' },
+      uppercut: { side: 'right', dur: 0.45, w: 'upperWindup', s: 'upperStrike' }
+    };
+
+    const cfg = map[type];
+    if (!cfg || this.anim.isBusy(cfg.side)) return false;
+
+    this.anim.play(cfg.side, {
+      type,
+      duration: cfg.dur,
+      windup: this.poses[cfg.side][cfg.w],
+      strike: this.poses[cfg.side][cfg.s],
+      onPeak: () => onPeak?.(type, this.getGloveWorldPosition(cfg.side))
     });
-
-    if (this.els.setSfx) {
-      this.els.setSfx.addEventListener('change', (e) => {
-        this.cb.onChangeSfx?.(e.target.checked);
-      });
-    }
-    if (this.els.setBgm) {
-      this.els.setBgm.addEventListener('change', (e) => {
-        this.cb.onChangeBgm?.(e.target.checked);
-      });
-    }
-    if (this.els.setQuality) {
-      this.els.setQuality.addEventListener('change', (e) => {
-        this.cb.onChangeQuality?.(e.target.value);
-      });
-    }
-    if (this.els.setShadows) {
-      this.els.setShadows.addEventListener('change', (e) => {
-        this.cb.onChangeShadows?.(e.target.checked);
-      });
-    }
-    if (this.els.setTouch) {
-      this.els.setTouch.addEventListener('change', (e) => {
-        this.cb.onChangeTouchMode?.(e.target.value);
-      });
-    }
+    return true;
   }
 
-  hideAllScreens() {
-    Object.values(this.screens).forEach((s) => {
-      if (s) s.classList.add('hidden');
+  getActiveStrikes() {
+    const strikes = [];
+    for (const side of ['left', 'right']) {
+      if (this.anim.isStrikeWindow(side)) {
+        const track = this.anim.getTrack(side);
+        strikes.push({
+          side,
+          type: track.type,
+          glovePos: this.getGloveWorldPosition(side),
+          gloveRadius: 0.19,
+          markHit: () => this.anim.markHit(side)
+        });
+      }
+    }
+    return strikes;
+  }
+
+  setBlock(active) {
+    if (this.isKnockedOut) return;
+    this.isBlocking = active;
+  }
+
+  triggerDodge(dir) {
+    if (this.isKnockedOut) return;
+    this.dodgeTilt = dir;
+  }
+
+  triggerHit() {
+    if (this.isKnockedOut) return;
+    this.hitTimer = 0.22;
+  }
+
+  triggerKnockout() {
+    this.isKnockedOut = true;
+    this.isBlocking = false;
+    this.anim.clearAll();
+  }
+
+  reset() {
+    this.isKnockedOut = false;
+    this.isBlocking = false;
+    this.hitTimer = 0;
+    this.anim.clearAll();
+    this.trailPool.forEach((t) => {
+      t.life = 0;
+      t.mesh.visible = false;
     });
   }
 
-  showScreen(name) {
-    this.hideAllScreens();
-    if (name && this.screens[name]) {
-      this.screens[name].classList.remove('hidden');
+  getGloveWorldPosition(side) {
+    const pos = new THREE.Vector3();
+    this.arms[side].gloveMeshes[0].getWorldPosition(pos);
+    return pos;
+  }
+
+  applyPose(side, p, bobY, dodgeOffset) {
+    const arm = this.arms[side];
+    arm.shoulder.position.set(
+      arm.basePos.x + p.spx + dodgeOffset,
+      arm.basePos.y + p.spy + bobY,
+      arm.basePos.z + p.spz
+    );
+    arm.shoulder.rotation.set(p.srx, p.sry, p.srz);
+    arm.elbow.rotation.set(p.erx, p.ery, 0);
+    arm.wrist.rotation.set(0, 0, p.wrz);
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.dodgeTilt = THREE.MathUtils.lerp(this.dodgeTilt, 0, Math.min(1, dt * 8));
+    if (this.hitTimer > 0) this.hitTimer = Math.max(0, this.hitTimer - dt);
+
+    for (const side of ['left', 'right']) {
+      const preset = this.poses[side];
+      const baseTarget = this.isKnockedOut
+        ? preset.ko
+        : this.hitTimer > 0
+          ? preset.hit
+          : this.isBlocking
+            ? preset.block
+            : preset.idle;
+
+      const punchPose = this.anim.updateSide(side, dt, preset.idle);
+      const target = punchPose || baseTarget;
+
+      const blend = punchPose ? 1 : Math.min(1, dt * 14);
+      this.currentPose[side] = lerpPose(this.currentPose[side], target, blend);
+
+      const phase = side === 'left' ? 0 : Math.PI * 0.65;
+      const idleBob = (!punchPose && !this.isKnockedOut) ? Math.sin(this.time * 4.2 + phase) * 0.015 : 0;
+      const dodgeOffset = -this.dodgeTilt * 0.07;
+
+      this.applyPose(side, this.currentPose[side], idleBob, dodgeOffset);
     }
-    if (this.fightHud) {
-      const showHud = name === null || name === 'pause';
-      this.fightHud.classList.toggle('hidden', !showHud);
+
+    this.updateTrails(dt);
+  }
+}
+`,
+
+  'src/OpponentAI.js': `import * as THREE from 'three';
+
+export const AI_STATES = {
+  IDLE: 'idle',
+  APPROACH: 'approach',
+  ATTACK: 'attack',
+  BLOCK: 'block',
+  DODGE: 'dodge',
+  COUNTER_ATTACK: 'counterAttack',
+  TAKE_DAMAGE: 'takeDamage',
+  STUN: 'stun',
+  KNOCKDOWN: 'knockdown',
+  GET_UP: 'getUp',
+  KNOCKOUT: 'knockout'
+};
+
+// Cân bằng rõ vai trò 4 đối thủ AI (máu, tốc độ, tỷ lệ đỡ/né và nhịp hồi phục)
+export const AI_PROFILES = {
+  ironJaw: {
+    maxHealth: 115,
+    moveSpeed: 1.45,
+    blockChance: 0.36,
+    dodgeChance: 0.12,
+    counterChance: 0.36,
+    recoveryTime: 1.05,
+    combos: [['jab', 'cross'], ['cross', 'uppercut'], ['jab', 'hook']]
+  },
+  flashKid: {
+    maxHealth: 105,
+    moveSpeed: 2.35,
+    blockChance: 0.15,
+    dodgeChance: 0.38,
+    counterChance: 0.48,
+    recoveryTime: 0.72,
+    combos: [['jab', 'jab', 'cross'], ['jab', 'hook'], ['hook', 'cross']]
+  },
+  iceCold: {
+    maxHealth: 125,
+    moveSpeed: 1.82,
+    blockChance: 0.34,
+    dodgeChance: 0.26,
+    counterChance: 0.65,
+    recoveryTime: 0.85,
+    combos: [['jab', 'cross', 'hook'], ['cross', 'hook'], ['jab', 'uppercut']]
+  },
+  goldenKing: {
+    maxHealth: 145,
+    moveSpeed: 2.05,
+    blockChance: 0.32,
+    dodgeChance: 0.25,
+    counterChance: 0.58,
+    recoveryTime: 0.68,
+    combos: [['jab', 'cross', 'uppercut'], ['hook', 'cross', 'hook'], ['cross', 'uppercut']]
+  }
+};
+
+export class OpponentAI {
+  constructor(opponent, boxingCtrl, combatSystem, onEvent) {
+    this.opponent = opponent;
+    this.boxingCtrl = boxingCtrl;
+    this.combatSystem = combatSystem;
+    this.onEvent = onEvent;
+
+    this.enabled = true;
+    this.playerAnchor = new THREE.Vector3(0, 0, 1.45);
+    this.strikeZ = 0.34;
+
+    this.reset();
+  }
+
+  getProfile() {
+    return AI_PROFILES[this.opponent.presetKey] || AI_PROFILES.ironJaw;
+  }
+
+  reset() {
+    this.state = AI_STATES.IDLE;
+    this.stateTimer = 0.7;
+    this.recoveryTimer = 0.4;
+    this.comboQueue = [];
+    this.betweenPunchTimer = 0;
+    this.pendingCounter = false;
+
+    this.moveTarget = new THREE.Vector3(0, 0, this.strikeZ);
+    this.strafeDir = 1;
+  }
+
+  setEnabled(flag) {
+    this.enabled = flag;
+    if (!flag && this.isControllable()) {
+      this.state = AI_STATES.IDLE;
+      this.comboQueue = [];
+      this.opponent.setIdle();
     }
   }
 
-  showResult(isVictory, reasonTitle, stats) {
-    this.showScreen('result');
-    if (this.els.resBadge) {
-      this.els.resBadge.textContent = isVictory ? 'CHIẾN THẮNG!' : 'THẤT BẠI!';
-      this.els.resBadge.className = 'result-badge ' + (isVictory ? 'victory' : 'defeat');
+  isControllable() {
+    return (
+      this.state !== AI_STATES.TAKE_DAMAGE &&
+      this.state !== AI_STATES.STUN &&
+      this.state !== AI_STATES.KNOCKDOWN &&
+      this.state !== AI_STATES.GET_UP &&
+      this.state !== AI_STATES.KNOCKOUT
+    );
+  }
+
+  isInStrikeRange() {
+    const pos = this.opponent.root.position;
+    return pos.z >= this.strikeZ - 0.16 && Math.abs(pos.x) <= 0.34;
+  }
+
+  onPlayerAttack(punchType) {
+    if (!this.enabled || this.combatSystem.matchEnded) return;
+    if (this.state !== AI_STATES.IDLE && this.state !== AI_STATES.APPROACH) return;
+    if (!this.isInStrikeRange()) return;
+
+    const p = this.getProfile();
+    const roll = Math.random();
+    const dodgeBonus = punchType === 'uppercut' || punchType === 'hook' ? 0.08 : 0;
+
+    if (roll < p.dodgeChance + dodgeBonus) {
+      this.enterDodge(Math.random() < 0.5 ? -1 : 1);
+      this.pendingCounter = Math.random() < p.counterChance;
+    } else if (roll < p.dodgeChance + dodgeBonus + p.blockChance) {
+      this.enterBlock(0.75 + Math.random() * 0.35);
     }
-    if (this.els.resTitle) this.els.resTitle.textContent = reasonTitle;
-    if (this.els.resScore) this.els.resScore.textContent = String(stats.score || 0);
-    if (this.els.resCombo) this.els.resCombo.textContent = 'x' + String(stats.maxCombo || 0);
-    if (this.els.resRound) this.els.resRound.textContent = String(stats.round || 1);
   }
 
-  showRoundBanner(title, subtitle, durationMs = 1350) {
-    if (!this.roundBanner) return;
-    if (this.roundBannerTitle) this.roundBannerTitle.textContent = title;
-    if (this.roundBannerSub) this.roundBannerSub.textContent = subtitle;
-    this.roundBanner.classList.remove('hidden');
-    clearTimeout(this.bannerTimeout);
-    this.bannerTimeout = setTimeout(() => {
-      if (this.roundBanner) this.roundBanner.classList.add('hidden');
-    }, durationMs);
-  }
-
-  formatTime(sec) {
-    const clamped = Math.max(0, Math.ceil(sec));
-    const m = Math.floor(clamped / 60);
-    const s = clamped % 60;
-    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
-  }
-
-  updateFightHud(data) {
-    const pHpPct = (data.playerHp / data.playerMaxHp) * 100;
-    const pStPct = (data.playerStamina / data.playerMaxStamina) * 100;
-    const oHpPct = (data.oppHp / data.oppMaxHp) * 100;
-    const oStunPct = (data.oppStun / data.oppMaxStun) * 100;
-
-    if (this.els.pHpFill) this.els.pHpFill.style.width = pHpPct + '%';
-    if (this.els.pHpVal) this.els.pHpVal.textContent = String(Math.ceil(data.playerHp));
-    if (this.els.pStFill) this.els.pStFill.style.width = pStPct + '%';
-
-    if (this.els.oHpFill) this.els.oHpFill.style.width = oHpPct + '%';
-    if (this.els.oHpVal) this.els.oHpVal.textContent = String(Math.ceil(data.oppHp));
-    if (this.els.oName) this.els.oName.textContent = data.oppName;
-    if (this.els.oStunFill) this.els.oStunFill.style.width = oStunPct + '%';
-
-    if (this.els.round) this.els.round.textContent = 'HIỆP ' + data.round + '/' + data.maxRounds;
-    if (this.els.timer) this.els.timer.textContent = this.formatTime(data.timeLeft);
-    if (this.els.score) this.els.score.textContent = String(data.score);
-
-    if (this.els.comboBadge && this.els.comboCount) {
-      if (data.combo >= 2) {
-        this.els.comboBadge.classList.remove('hidden');
-        this.els.comboCount.textContent = 'x' + data.combo;
-      } else {
-        this.els.comboBadge.classList.add('hidden');
+  onCombatEvent(ev) {
+    if (ev.type === 'playerHit' || ev.type === 'critHit') {
+      this.comboQueue = [];
+      this.pendingCounter = false;
+      this.state = AI_STATES.TAKE_DAMAGE;
+      this.stateTimer = 0.28;
+    } else if (ev.type === 'oppStun') {
+      this.comboQueue = [];
+      this.pendingCounter = false;
+      this.state = AI_STATES.STUN;
+      this.stateTimer = 2.2;
+    } else if (ev.type === 'oppKnockdown') {
+      this.comboQueue = [];
+      this.pendingCounter = false;
+      this.state = AI_STATES.KNOCKDOWN;
+      this.stateTimer = 2.2;
+    } else if (ev.type === 'oppKO') {
+      this.comboQueue = [];
+      this.pendingCounter = false;
+      this.state = AI_STATES.KNOCKOUT;
+    } else if (ev.type === 'oppBlock' && this.enabled) {
+      if (Math.random() < this.getProfile().counterChance) {
+        this.pendingCounter = true;
       }
     }
   }
 
-  spawnFloatingText(text, extraClass = '') {
-    if (!this.floatingLayer || !text) return;
-    const el = document.createElement('div');
-    el.className = 'float-text ' + extraClass;
-    el.textContent = text;
-    el.style.left = (43 + Math.random() * 14) + '%';
-    el.style.top = (34 + Math.random() * 12) + '%';
-    this.floatingLayer.appendChild(el);
-    setTimeout(() => el.remove(), 750);
+  enterIdle(duration = 0.65) {
+    this.state = AI_STATES.IDLE;
+    this.stateTimer = duration;
+    this.opponent.setIdle();
   }
 
-  flashScreen(rgbaColor) {
-    if (!this.screenFlash) return;
-    this.screenFlash.style.background = rgbaColor;
-    this.screenFlash.style.opacity = '1';
-    clearTimeout(this.flashTimeout);
-    this.flashTimeout = setTimeout(() => {
-      if (this.screenFlash) this.screenFlash.style.opacity = '0';
-    }, 115);
+  enterApproach(toStrikePocket = true) {
+    this.state = AI_STATES.APPROACH;
+    if (toStrikePocket) {
+      this.moveTarget.set((Math.random() - 0.5) * 0.24, 0, this.strikeZ);
+    } else {
+      this.strafeDir *= Math.random() < 0.7 ? -1 : 1;
+      const tx = THREE.MathUtils.clamp(this.strafeDir * (0.45 + Math.random() * 0.55), -1.05, 1.05);
+      const tz = -0.35 - Math.random() * 0.4;
+      this.moveTarget.set(tx, 0, tz);
+    }
+    this.stateTimer = 1.6;
+    this.opponent.setMoving(true);
+  }
+
+  enterBlock(duration = 0.85) {
+    this.state = AI_STATES.BLOCK;
+    this.stateTimer = duration;
+    this.opponent.setBlock(true, duration);
+  }
+
+  enterDodge(dir) {
+    this.state = AI_STATES.DODGE;
+    this.stateTimer = 0.45;
+    this.opponent.triggerDodge(dir);
+  }
+
+  enterAttackCombo() {
+    const combos = this.getProfile().combos;
+    const picked = combos[Math.floor(Math.random() * combos.length)];
+    this.comboQueue = [...picked];
+    this.state = AI_STATES.ATTACK;
+    this.betweenPunchTimer = 0;
+    this.launchNextComboPunch();
+  }
+
+  enterCounterAttack() {
+    this.pendingCounter = false;
+    const pool = ['cross', 'hook', 'uppercut'];
+    const move = pool[Math.floor(Math.random() * pool.length)];
+    this.comboQueue = [move];
+    this.state = AI_STATES.COUNTER_ATTACK;
+    this.betweenPunchTimer = 0;
+    this.onEvent?.({ type: 'aiCounter', label: 'PHẢN CÔNG!' });
+    this.launchNextComboPunch();
+  }
+
+  launchNextComboPunch() {
+    if (this.comboQueue.length === 0) return false;
+    const nextMove = this.comboQueue.shift();
+    return this.opponent.triggerAttack(nextMove);
+  }
+
+  updateFacingAndBounds(dt) {
+    const pos = this.opponent.root.position;
+    pos.x = THREE.MathUtils.clamp(pos.x, -1.6, 1.6);
+    pos.z = THREE.MathUtils.clamp(pos.z, -1.4, this.strikeZ + 0.04);
+
+    const dx = this.playerAnchor.x - pos.x;
+    const dz = this.playerAnchor.z - pos.z;
+    const desiredRotY = Math.atan2(dx, dz);
+    this.opponent.root.rotation.y = THREE.MathUtils.lerp(
+      this.opponent.root.rotation.y,
+      desiredRotY,
+      Math.min(1, dt * 10)
+    );
+  }
+
+  update(dt) {
+    this.updateFacingAndBounds(dt);
+
+    if (this.state === AI_STATES.KNOCKOUT || this.combatSystem.matchEnded) {
+      return;
+    }
+
+    if (this.state === AI_STATES.KNOCKDOWN) {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0) {
+        this.state = AI_STATES.GET_UP;
+        this.stateTimer = 0.95;
+        this.opponent.triggerGetUp();
+        this.combatSystem.restoreOpponentAfterGetUp(0.35);
+        this.onEvent?.({ type: 'aiGetUp', label: 'ĐỐI THỦ ĐỨNG DẬY!' });
+      }
+      return;
+    }
+
+    if (this.state === AI_STATES.GET_UP) {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
+        this.recoveryTimer = 0.6;
+        this.enterIdle(0.5);
+      }
+      return;
+    }
+
+    if (this.state === AI_STATES.TAKE_DAMAGE) {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
+        if (this.boxingCtrl.comboCount >= 3 && Math.random() < 0.6) {
+          this.enterBlock(0.75);
+        } else {
+          this.enterIdle(0.3);
+        }
+      }
+      return;
+    }
+
+    if (this.state === AI_STATES.STUN) {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
+        this.recoveryTimer = 0.5;
+        this.enterIdle(0.4);
+      }
+      return;
+    }
+
+    if (!this.enabled) return;
+
+    if (this.recoveryTimer > 0) {
+      this.recoveryTimer = Math.max(0, this.recoveryTimer - dt);
+    }
+
+    if (this.state === AI_STATES.BLOCK || this.state === AI_STATES.DODGE) {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
+        if (this.pendingCounter && this.isInStrikeRange()) {
+          this.enterCounterAttack();
+        } else {
+          this.enterIdle(0.35);
+        }
+      }
+      return;
+    }
+
+    if (this.state === AI_STATES.ATTACK || this.state === AI_STATES.COUNTER_ATTACK) {
+      if (this.opponent.state === 'attack') return;
+
+      if (this.comboQueue.length > 0 && this.isInStrikeRange()) {
+        this.betweenPunchTimer += dt;
+        if (this.betweenPunchTimer >= 0.1) {
+          this.betweenPunchTimer = 0;
+          this.launchNextComboPunch();
+        }
+      } else {
+        this.recoveryTimer = this.getProfile().recoveryTime;
+        if (Math.random() < 0.42) {
+          this.enterApproach(false);
+        } else {
+          this.enterIdle(0.45);
+        }
+      }
+      return;
+    }
+
+    if (this.state === AI_STATES.APPROACH) {
+      this.stateTimer -= dt;
+      const pos = this.opponent.root.position;
+      const toTarget = this.moveTarget.clone().sub(pos);
+      toTarget.y = 0;
+      const dist = toTarget.length();
+
+      if (dist <= 0.08 || this.stateTimer <= 0) {
+        if (this.isInStrikeRange() && this.recoveryTimer <= 0) {
+          this.enterAttackCombo();
+        } else {
+          this.enterIdle(0.45);
+        }
+      } else {
+        toTarget.normalize();
+        const step = Math.min(dist, this.getProfile().moveSpeed * dt);
+        pos.addScaledVector(toTarget, step);
+        this.opponent.setMoving(true);
+      }
+      return;
+    }
+
+    if (this.state === AI_STATES.IDLE) {
+      this.stateTimer -= dt;
+
+      if (this.recoveryTimer <= 0 && this.isInStrikeRange() && this.boxingCtrl.stamina < 22) {
+        this.enterCounterAttack();
+        return;
+      }
+
+      if (this.stateTimer > 0) return;
+
+      if (!this.isInStrikeRange()) {
+        this.enterApproach(true);
+        return;
+      }
+
+      if (this.recoveryTimer > 0) {
+        this.stateTimer = 0.2;
+        return;
+      }
+
+      const roll = Math.random();
+      if (roll < 0.56) {
+        this.enterAttackCombo();
+      } else if (roll < 0.74) {
+        this.enterApproach(false);
+      } else if (roll < 0.88) {
+        this.enterBlock(0.75);
+      } else {
+        this.enterDodge(Math.random() < 0.5 ? -1 : 1);
+      }
+    }
   }
 }
 `,
@@ -786,7 +1160,6 @@ export class Game {
     this.koEndTimer = 0;
     this.maxCombo = 0;
 
-    // Hiệu ứng Slow-Motion khi K.O. & bộ đếm bước chân
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.footstepTimer = 0;
@@ -830,6 +1203,8 @@ export class Game {
   setOpponent(presetKey) {
     this.selectedOpponent = presetKey;
     this.opponent.applyPreset(presetKey);
+    const profile = this.opponentAI.getProfile();
+    this.combatSystem.oppMaxHealth = profile.maxHealth;
   }
 
   triggerSlowMo(duration = 1.2, scale = 0.28) {
@@ -893,6 +1268,7 @@ export class Game {
   resetFightEntities() {
     this.playerArms.setGloveColor(this.selectedGlove);
     this.opponent.applyPreset(this.selectedOpponent);
+    this.combatSystem.oppMaxHealth = this.opponentAI.getProfile().maxHealth;
     this.boxingCtrl.reset();
     this.opponent.reset();
     this.combatSystem.reset();
@@ -1024,7 +1400,6 @@ export class Game {
       this.maxCombo = this.boxingCtrl.comboCount;
     }
 
-    // Kích hoạt âm thanh & hiệu ứng theo sự kiện chiến đấu
     if (ev.type === 'playerHit') {
       this.audio.playPunchHit(false, false);
     } else if (ev.type === 'critHit') {
@@ -1040,10 +1415,12 @@ export class Game {
     } else if (ev.type === 'oppKnockdown') {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(1.4);
+      this.arena.triggerRopeShake(0.04, 0.45);
     } else if (ev.type === 'oppKO' || ev.type === 'playerKO') {
       this.audio.playPunchHit(true, true);
       this.audio.playBell(3);
       this.audio.playCrowdCheer(1.8);
+      this.arena.triggerRopeShake(0.085, 0.9);
       this.triggerSlowMo(1.25, 0.26);
       this.koEndTimer = 1.65;
     }
@@ -1101,7 +1478,6 @@ export class Game {
       return;
     }
 
-    // Tiếng bước chân nhịp nhàng khi đối thủ di chuyển quanh võ đài
     if (this.opponent.state === 'move') {
       this.footstepTimer -= realDt;
       if (this.footstepTimer <= 0) {
@@ -1175,4 +1551,4 @@ for (const [relPath, content] of Object.entries(files)) {
   console.log('Updated:', relPath);
 }
 
-console.log('\nHoàn tất Giai đoạn 7 (AudioManager + Slow-Motion K.O.) tại:', ROOT);
+console.log('\nHoàn tất cập nhật VFX (Punch Trail + Rope Shake) & cân bằng AI tại:', ROOT);

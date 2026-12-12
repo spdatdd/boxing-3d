@@ -20,6 +20,7 @@ export class PlayerArms {
     this.isKnockedOut = false;
     this.dodgeTilt = 0;
     this.hitTimer = 0;
+    this.currentGloveHex = GLOVE_COLORS.red;
 
     this.arms = {
       left: this.buildArm(-1, GLOVE_COLORS.red),
@@ -31,6 +32,68 @@ export class PlayerArms {
       left: { ...this.poses.left.idle },
       right: { ...this.poses.right.idle }
     };
+
+    // Pool hiệu ứng vệt đấm (Punch Trail) nhẹ cho mobile
+    this.trailPool = [];
+    this.trailSpawnTimer = 0;
+    this.initTrailPool();
+  }
+
+  initTrailPool() {
+    const geo = new THREE.SphereGeometry(0.11, 8, 6);
+    for (let i = 0; i < 20; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: this.currentGloveHex,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      this.sceneManager.scene.add(mesh);
+      this.trailPool.push({ mesh, life: 0, maxLife: 0.14 });
+    }
+  }
+
+  spawnTrailGhost(worldPos, isHeavy) {
+    const slot = this.trailPool.find((t) => t.life <= 0);
+    if (!slot) return;
+    slot.life = isHeavy ? 0.16 : 0.12;
+    slot.maxLife = slot.life;
+    slot.mesh.position.copy(worldPos);
+    slot.mesh.scale.setScalar(isHeavy ? 1.15 : 0.92);
+    slot.mesh.material.color.setHex(isHeavy ? 0xffd166 : this.currentGloveHex);
+    slot.mesh.material.opacity = isHeavy ? 0.55 : 0.42;
+    slot.mesh.visible = true;
+  }
+
+  updateTrails(dt) {
+    this.trailSpawnTimer -= dt;
+    if (this.trailSpawnTimer <= 0) {
+      let spawned = false;
+      for (const side of ['left', 'right']) {
+        const track = this.anim.getTrack(side);
+        if (track && track.progress >= 0.22 && track.progress <= 0.54) {
+          const isHeavy = track.type === 'hook' || track.type === 'uppercut';
+          this.spawnTrailGhost(this.getGloveWorldPosition(side), isHeavy);
+          spawned = true;
+        }
+      }
+      if (spawned) this.trailSpawnTimer = 0.022;
+    }
+
+    for (let i = 0; i < this.trailPool.length; i++) {
+      const t = this.trailPool[i];
+      if (t.life <= 0) continue;
+      t.life -= dt;
+      if (t.life <= 0) {
+        t.mesh.visible = false;
+        continue;
+      }
+      const ratio = t.life / t.maxLife;
+      t.mesh.scale.setScalar(0.35 + ratio * 0.75);
+      t.mesh.material.opacity = ratio * 0.48;
+    }
   }
 
   buildArm(side, gloveColor) {
@@ -159,6 +222,7 @@ export class PlayerArms {
   setGloveColor(colorKey) {
     const hex = GLOVE_COLORS[colorKey];
     if (!hex) return;
+    this.currentGloveHex = hex;
     for (const side of ['left', 'right']) {
       this.arms[side].gloveMeshes.forEach((m) => m.material.color.setHex(hex));
     }
@@ -231,6 +295,10 @@ export class PlayerArms {
     this.isBlocking = false;
     this.hitTimer = 0;
     this.anim.clearAll();
+    this.trailPool.forEach((t) => {
+      t.life = 0;
+      t.mesh.visible = false;
+    });
   }
 
   getGloveWorldPosition(side) {
@@ -278,5 +346,7 @@ export class PlayerArms {
 
       this.applyPose(side, this.currentPose[side], idleBob, dodgeOffset);
     }
+
+    this.updateTrails(dt);
   }
 }

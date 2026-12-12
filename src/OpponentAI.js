@@ -14,37 +14,42 @@ export const AI_STATES = {
   KNOCKOUT: 'knockout'
 };
 
-const AI_PROFILES = {
+// Cân bằng rõ vai trò 4 đối thủ AI (máu, tốc độ, tỷ lệ đỡ/né và nhịp hồi phục)
+export const AI_PROFILES = {
   ironJaw: {
-    moveSpeed: 1.55,
-    blockChance: 0.34,
-    dodgeChance: 0.14,
-    counterChance: 0.42,
-    recoveryTime: 0.95,
+    maxHealth: 115,
+    moveSpeed: 1.45,
+    blockChance: 0.36,
+    dodgeChance: 0.12,
+    counterChance: 0.36,
+    recoveryTime: 1.05,
     combos: [['jab', 'cross'], ['cross', 'uppercut'], ['jab', 'hook']]
   },
   flashKid: {
-    moveSpeed: 2.25,
-    blockChance: 0.18,
-    dodgeChance: 0.36,
-    counterChance: 0.52,
-    recoveryTime: 0.68,
+    maxHealth: 105,
+    moveSpeed: 2.35,
+    blockChance: 0.15,
+    dodgeChance: 0.38,
+    counterChance: 0.48,
+    recoveryTime: 0.72,
     combos: [['jab', 'jab', 'cross'], ['jab', 'hook'], ['hook', 'cross']]
   },
   iceCold: {
-    moveSpeed: 1.85,
-    blockChance: 0.38,
-    dodgeChance: 0.28,
-    counterChance: 0.68,
-    recoveryTime: 0.82,
+    maxHealth: 125,
+    moveSpeed: 1.82,
+    blockChance: 0.34,
+    dodgeChance: 0.26,
+    counterChance: 0.65,
+    recoveryTime: 0.85,
     combos: [['jab', 'cross', 'hook'], ['cross', 'hook'], ['jab', 'uppercut']]
   },
   goldenKing: {
-    moveSpeed: 2.0,
-    blockChance: 0.3,
+    maxHealth: 145,
+    moveSpeed: 2.05,
+    blockChance: 0.32,
     dodgeChance: 0.25,
-    counterChance: 0.6,
-    recoveryTime: 0.72,
+    counterChance: 0.58,
+    recoveryTime: 0.68,
     combos: [['jab', 'cross', 'uppercut'], ['hook', 'cross', 'hook'], ['cross', 'uppercut']]
   }
 };
@@ -110,7 +115,7 @@ export class OpponentAI {
 
     const p = this.getProfile();
     const roll = Math.random();
-    const dodgeBonus = punchType === 'uppercut' || punchType === 'hook' ? 0.1 : 0;
+    const dodgeBonus = punchType === 'uppercut' || punchType === 'hook' ? 0.08 : 0;
 
     if (roll < p.dodgeChance + dodgeBonus) {
       this.enterDodge(Math.random() < 0.5 ? -1 : 1);
@@ -251,7 +256,7 @@ export class OpponentAI {
     if (this.state === AI_STATES.TAKE_DAMAGE) {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
-        if (this.boxingCtrl.comboCount >= 3 && Math.random() < 0.65) {
+        if (this.boxingCtrl.comboCount >= 3 && Math.random() < 0.6) {
           this.enterBlock(0.75);
         } else {
           this.enterIdle(0.3);
