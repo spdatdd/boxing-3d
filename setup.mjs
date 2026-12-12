@@ -18,6 +18,7 @@ const files = {
 - [x] Arcade Ladder (6 trận liên tiếp) & lưu điểm cao localStorage
 - [x] Hitstop (dừng nhịp ngắn khi đánh mạnh/crit) & cơ chế Counter Hit
 - [x] Chiều sâu AI: Telegraph riêng từng đấu sĩ, hành vi theo mức máu (<35% HP) & 6 võ sĩ
+- [x] Đồ họa, VFX & Âm thanh: Viền trạng thái màn hình, sao choáng 3D, tiếng đếm/thở/chuông 10s & chỉnh nút cảm ứng
 `,
 
   'index.html': `<!DOCTYPE html>
@@ -26,7 +27,7 @@ const files = {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Arcade Boxing 3D</title>
-  <link rel="stylesheet" href="./style.css?v=11" />
+  <link rel="stylesheet" href="./style.css?v=12" />
   <script type="importmap">
   {
     "imports": {
@@ -40,6 +41,8 @@ const files = {
 
   <div id="error-overlay" class="hidden"></div>
   <div id="screen-flash"></div>
+  <!-- Khung viền trạng thái màn hình: LOW HP / STUN / COUNTER -->
+  <div id="state-vignette"></div>
   <div id="floating-layer"></div>
 
   <div id="round-banner" class="hidden">
@@ -250,6 +253,21 @@ const files = {
             <option value="hide">Ẩn</option>
           </select>
         </label>
+        <label class="setting-row">
+          <span>Vị trí nút cảm ứng</span>
+          <select id="set-touch-pos">
+            <option value="default" selected>Mặc định</option>
+            <option value="wide">Đẩy ra góc (Tránh che găng)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Độ mờ nút cảm ứng</span>
+          <select id="set-touch-opacity">
+            <option value="0.9" selected>Rõ (90%)</option>
+            <option value="0.68">Vừa (68%)</option>
+            <option value="0.45">Nhẹ (45%)</option>
+          </select>
+        </label>
       </div>
       <div class="menu-actions">
         <button id="btn-settings-close" class="arcade-btn primary">XONG</button>
@@ -274,14 +292,728 @@ const files = {
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=11"></script>
+  <script type="module" src="./src/main.js?v=12"></script>
 </body>
 </html>
 `,
 
+  'style.css': `* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #101426;
+  touch-action: none;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hidden {
+  display: none !important;
+}
+
+#error-overlay {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 90vw;
+  padding: 16px 20px;
+  background: rgba(180, 20, 35, 0.96);
+  color: #fff;
+  border: 3px solid #ffd166;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 14px;
+  z-index: 999;
+  white-space: pre-wrap;
+}
+
+#screen-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 6;
+  transition: opacity 0.16s ease-out;
+}
+
+/* Viền trạng thái màn hình: LOW HP / STUN / COUNTER */
+#state-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 7;
+  transition: opacity 0.16s ease-out, box-shadow 0.16s ease-out;
+}
+
+#state-vignette.low-hp {
+  opacity: 0.9;
+  box-shadow: inset 0 0 70px rgba(239, 35, 60, 0.78);
+  animation: pulseVignette 0.75s ease-in-out infinite;
+}
+
+#state-vignette.stun {
+  opacity: 0.85;
+  box-shadow: inset 0 0 65px rgba(155, 93, 229, 0.72);
+}
+
+#state-vignette.counter {
+  opacity: 0.9;
+  box-shadow: inset 0 0 65px rgba(0, 245, 212, 0.72);
+}
+
+@keyframes pulseVignette {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+
+#floating-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 15;
+}
+
+.float-text {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  font-weight: 900;
+  font-size: 30px;
+  color: #ffd166;
+  text-shadow: 3px 3px 0 #111, -2px -2px 0 #111;
+  animation: popUp 0.72s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+  white-space: nowrap;
+}
+
+.float-text.crit { color: #ff4d6d; font-size: 38px; }
+.float-text.block { color: #8ecae6; font-size: 22px; }
+.float-text.dodge { color: #06d6a0; font-size: 32px; }
+.float-text.ko { color: #ffbe0b; font-size: 54px; }
+
+@keyframes popUp {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6); }
+  20% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -145%) scale(0.95); }
+}
+
+#round-banner {
+  position: fixed;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  z-index: 25;
+  pointer-events: none;
+}
+
+#round-banner-title {
+  font-size: clamp(30px, 6vw, 54px);
+  font-weight: 900;
+  color: #fff;
+  letter-spacing: 3px;
+  text-shadow: 4px 4px 0 #111, -2px -2px 0 #111;
+}
+
+#round-banner-sub {
+  font-size: clamp(40px, 9vw, 76px);
+  font-weight: 900;
+  color: #ffbe0b;
+  letter-spacing: 4px;
+  text-shadow: 5px 5px 0 #d90429, -3px -3px 0 #111;
+}
+
+/* HUD CHIẾN ĐẤU */
+#fight-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.hud-top {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(96vw, 860px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fighter-hud {
+  flex: 1;
+  max-width: 315px;
+}
+
+.bar-label {
+  display: flex;
+  justify-content: space-between;
+  color: #fff;
+  font-weight: 900;
+  font-size: clamp(12px, 2vw, 15px);
+  text-shadow: 2px 2px 0 #111;
+  margin-bottom: 3px;
+}
+
+.bar-track {
+  height: 19px;
+  background: #14192d;
+  border: 3px solid #111;
+  border-radius: 7px;
+  overflow: hidden;
+  margin-bottom: 4px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+
+.bar-track.thin { height: 10px; }
+
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.09s linear;
+}
+
+.hp-player { background: linear-gradient(90deg, #06d6a0, #4cc9f0); }
+.st-player { background: linear-gradient(90deg, #ffb703, #ffd166); }
+.hp-opp { background: linear-gradient(90deg, #ef233c, #ff6b6b); margin-left: auto; }
+.stun-opp { background: linear-gradient(90deg, #9b5de5, #f15bb5); width: 0%; margin-left: auto; }
+
+.score-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffd166;
+  text-shadow: 2px 2px 0 #111;
+  letter-spacing: 0.4px;
+}
+
+.best-tag {
+  color: #06d6a0;
+}
+
+.score-line.right {
+  justify-content: flex-end;
+  color: #f15bb5;
+}
+
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 102px;
+}
+
+.round-pill {
+  background: #e63946;
+  color: #fff;
+  border: 2px solid #111;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+}
+
+.ladder-pill {
+  background: #9b5de5;
+  color: #fff;
+  border: 2px solid #111;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.timer-box {
+  background: #11162a;
+  color: #ffd166;
+  border: 3px solid #ffd166;
+  border-radius: 10px;
+  padding: 2px 10px;
+  font-size: clamp(20px, 3.5vw, 28px);
+  font-weight: 900;
+  letter-spacing: 1px;
+  box-shadow: 0 3px 0 #111;
+}
+
+.icon-btn {
+  pointer-events: auto;
+  width: 36px;
+  height: 28px;
+  border: 2px solid #111;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #111;
+  font-weight: 900;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+  background: #ffd166;
+}
+
+#combo-badge {
+  position: fixed;
+  top: 116px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 92px;
+  padding: 6px 14px;
+  background: #ffbe0b;
+  border: 3px solid #111;
+  border-radius: 12px;
+  text-align: center;
+  color: #111;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 4px 4px 0 #111;
+}
+
+#combo-count {
+  display: block;
+  font-size: 28px;
+}
+
+#combo-badge small {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+}
+
+/* ĐIỀU KHIỂN CẢM ỨNG MOBILE */
+#mobile-controls {
+  --touch-opacity: 0.9;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  z-index: 14;
+}
+
+#mobile-controls.wide-layout {
+  align-items: center;
+  padding: 16px max(8px, env(safe-area-inset-right)) 16px max(8px, env(safe-area-inset-left));
+}
+
+#mobile-controls.wide-layout .left-cluster {
+  grid-template-columns: 54px;
+  gap: 10px;
+}
+
+#mobile-controls.wide-layout .right-cluster {
+  grid-template-columns: 64px;
+  gap: 8px;
+}
+
+#mobile-controls.wide-layout .touch-btn {
+  height: 52px;
+  font-size: 13px;
+}
+
+.touch-cluster {
+  pointer-events: auto;
+  display: grid;
+  gap: 8px;
+}
+
+.left-cluster { grid-template-columns: repeat(3, minmax(56px, 68px)); }
+.right-cluster { grid-template-columns: repeat(2, minmax(72px, 84px)); }
+
+.touch-btn {
+  height: 58px;
+  border: 3px solid #111;
+  border-radius: 14px;
+  color: #111;
+  font-weight: 900;
+  font-size: 15px;
+  line-height: 1.05;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 0 #111;
+  touch-action: none;
+  opacity: var(--touch-opacity);
+  transition: transform 0.06s ease, background 0.06s ease;
+}
+
+.touch-btn span {
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+.def-btn { background: rgba(76, 201, 240, 0.92); }
+.block-btn { background: rgba(6, 214, 160, 0.94); }
+.atk-btn.jab { background: rgba(255, 209, 102, 0.94); }
+.atk-btn.cross { background: rgba(255, 159, 28, 0.94); }
+.atk-btn.hook { background: rgba(247, 127, 0, 0.94); color: #fff; }
+.atk-btn.upper { background: rgba(230, 57, 70, 0.96); color: #fff; }
+
+.touch-btn.pressed {
+  transform: translateY(3px) scale(0.94);
+  box-shadow: 0 1px 0 #111;
+  filter: brightness(1.18);
+  opacity: 1;
+}
+
+/* MÀN HÌNH MENU ARCADE */
+.menu-overlay {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(16, 22, 46, 0.52), rgba(8, 11, 24, 0.84));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 30;
+}
+
+.arcade-card {
+  width: min(92vw, 440px);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: rgba(20, 27, 54, 0.94);
+  border: 4px solid #ffd166;
+  border-radius: 18px;
+  padding: 20px 18px;
+  text-align: center;
+  color: #fff;
+  box-shadow: 0 10px 0 #090d1c, 0 0 28px rgba(0, 0, 0, 0.65);
+}
+
+.arcade-card.wide { width: min(94vw, 560px); }
+.select-card { background: rgba(20, 27, 54, 0.86); }
+
+.game-tag {
+  display: inline-block;
+  background: #e63946;
+  color: #fff;
+  font-weight: 900;
+  font-size: 11px;
+  letter-spacing: 2px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #111;
+  margin-bottom: 8px;
+}
+
+.game-title {
+  font-size: clamp(36px, 8vw, 52px);
+  line-height: 0.95;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 4px 4px 0 #111;
+  margin-bottom: 8px;
+}
+
+.game-title span {
+  color: #ffd166;
+  text-shadow: 4px 4px 0 #d90429;
+}
+
+.menu-subtitle {
+  font-size: 12px;
+  color: #a8dadc;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 10px;
+}
+
+.highscore-banner {
+  display: inline-block;
+  background: #11162a;
+  border: 2px solid #06d6a0;
+  color: #06d6a0;
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  margin-bottom: 16px;
+}
+
+.highscore-banner span {
+  color: #ffd166;
+}
+
+.panel-title {
+  font-size: 25px;
+  font-weight: 900;
+  color: #ffd166;
+  text-shadow: 3px 3px 0 #111;
+  letter-spacing: 1px;
+  margin-bottom: 14px;
+}
+
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu-actions.row { flex-direction: row; }
+
+.arcade-btn {
+  flex: 1;
+  padding: 12px 14px;
+  border: 3px solid #111;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #111;
+  transition: transform 0.08s ease;
+}
+
+.arcade-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #111;
+}
+
+.arcade-btn.primary { background: #ffd166; color: #111; }
+.arcade-btn.secondary { background: #457b9d; color: #fff; }
+.arcade-btn.warn { background: #06d6a0; color: #111; }
+.arcade-btn.danger { background: #e63946; color: #fff; }
+
+.controls-hint {
+  margin-top: 14px;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.select-section {
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.section-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #8ecae6;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+.choice-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.swatch-btn {
+  padding: 8px 6px;
+  border: 3px solid #111;
+  border-radius: 10px;
+  background: #1f2a4d;
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.swatch-btn.active {
+  border-color: #ffd166;
+  background: #2c3e75;
+}
+
+.dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  display: inline-block;
+}
+.dot.red { background: #e63946; }
+.dot.blue { background: #1d70ff; }
+.dot.black { background: #262930; }
+.dot.yellow { background: #ffc300; }
+
+.opp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.opp-card {
+  padding: 8px 10px;
+  border: 3px solid #111;
+  border-radius: 12px;
+  background: #1f2a4d;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.opp-card strong {
+  display: block;
+  font-size: 13px;
+  color: #ffd166;
+}
+
+.opp-card small {
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+.opp-card.active {
+  border-color: #06d6a0;
+  background: #274060;
+}
+
+.ladder-steps {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.step-chip {
+  background: #141b36;
+  border: 2px solid #457b9d;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffd166;
+}
+
+.step-chip.boss {
+  border-color: #ffbe0b;
+  color: #ff595e;
+}
+
+.record-pill {
+  display: inline-block;
+  background: #ffbe0b;
+  color: #111;
+  border: 2px solid #111;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 900;
+  margin-bottom: 10px;
+}
+
+.result-badge {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 3px solid #111;
+  font-weight: 900;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.result-badge.victory { background: #06d6a0; color: #111; }
+.result-badge.defeat { background: #e63946; color: #fff; }
+
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.result-stats > div {
+  background: #141b36;
+  border: 2px solid #2c3e75;
+  border-radius: 10px;
+  padding: 10px 6px;
+}
+
+.result-stats span {
+  display: block;
+  font-size: 10px;
+  color: #8ecae6;
+  font-weight: 800;
+}
+
+.result-stats strong {
+  font-size: 20px;
+  color: #ffd166;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #141b36;
+  border: 2px solid #2c3e75;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.setting-row select {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 2px solid #111;
+  font-weight: 800;
+  background: #f8f9fa;
+  color: #111;
+  font-size: 12px;
+}
+
+.setting-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #ffd166;
+}
+
+@media (max-height: 460px) {
+  .bar-track { height: 14px; }
+  .timer-box { font-size: 18px; padding: 1px 8px; }
+  .touch-btn { height: 50px; font-size: 13px; }
+  .arcade-card { padding: 14px 16px; }
+  .game-title { font-size: 32px; }
+}
+`,
+
   'src/Opponent.js': `import * as THREE from 'three';
 
-// 6 đấu sĩ với ngoại hình, tỷ lệ và nhịp telegraph riêng biệt
 export const OPPONENT_PRESETS = {
   ironJaw: {
     name: 'IRON JAW',
@@ -383,15 +1115,55 @@ export class Opponent {
       shoe: this.sm.createToonMaterial(0xd90429),
       hair: this.sm.createToonMaterial(0x1b1b1e),
       eyeWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      dark: new THREE.MeshBasicMaterial({ color: 0x111111 })
+      dark: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+      stunStar: new THREE.MeshBasicMaterial({ color: 0xffd166 })
     };
 
     this.parts = {};
     this.headStyles = {};
     this.hurtMarkers = {};
+    this.stunStars = [];
 
     this.buildBody();
+    this.buildStunHalo();
     this.applyPreset(presetKey);
+  }
+
+  // Vòng sao/tia sáng xoay quanh đầu khi đối thủ bị choáng (Stun)
+  buildStunHalo() {
+    this.stunGroup = new THREE.Group();
+    this.stunGroup.position.set(0, 0.38, 0.02);
+    this.stunGroup.visible = false;
+    this.parts.head.add(this.stunGroup);
+
+    const starGeo = new THREE.OctahedronGeometry(0.045, 0);
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(starGeo, this.mats.stunStar);
+      this.stunGroup.add(mesh);
+      this.stunStars.push({
+        mesh,
+        angle: (i / count) * Math.PI * 2,
+        radius: 0.24
+      });
+    }
+  }
+
+  updateStunHalo() {
+    const active = this.state === 'stun';
+    this.stunGroup.visible = active;
+    if (!active) return;
+
+    for (let i = 0; i < this.stunStars.length; i++) {
+      const s = this.stunStars[i];
+      const a = s.angle + this.time * 6.5;
+      s.mesh.position.set(
+        Math.cos(a) * s.radius,
+        Math.sin(this.time * 9 + i) * 0.025,
+        Math.sin(a) * s.radius
+      );
+      s.mesh.rotation.y += 0.14;
+    }
   }
 
   createPart(geometry, material, outlineScale = 1.07) {
@@ -716,6 +1488,7 @@ export class Opponent {
     this.stateTimer = 0;
     this.attackData = null;
     this.hitFlashTimer = 0;
+    if (this.stunGroup) this.stunGroup.visible = false;
   }
 
   getGloveWorldPosition(isLeft) {
@@ -887,6 +1660,7 @@ export class Opponent {
     rightLeg.knee.rotation.x = THREE.MathUtils.lerp(rightLeg.knee.rotation.x, target.rKrx, k);
 
     mouth.scale.y = THREE.MathUtils.lerp(mouth.scale.y, target.mouthScaleY, k);
+    this.updateStunHalo();
   }
 
   applyAttackPose(dt, target) {
@@ -948,453 +1722,751 @@ export class Opponent {
 }
 `,
 
-  'src/OpponentAI.js': `import * as THREE from 'three';
+  'src/AudioManager.js': `export class AudioManager {
+  constructor() {
+    this.ctx = null;
+    this.noiseBuffer = null;
+    this.sfxEnabled = true;
+    this.bgmEnabled = true;
 
-export const AI_STATES = {
-  IDLE: 'idle',
-  APPROACH: 'approach',
-  ATTACK: 'attack',
-  BLOCK: 'block',
-  DODGE: 'dodge',
-  COUNTER_ATTACK: 'counterAttack',
-  TAKE_DAMAGE: 'takeDamage',
-  STUN: 'stun',
-  KNOCKDOWN: 'knockdown',
-  GET_UP: 'getUp',
-  KNOCKOUT: 'knockout'
-};
-
-// lowHpMode: 'rush' (đánh liều, hồi phục nhanh) hoặc 'turtle' (thủ chặt, chờ phản công)
-export const AI_PROFILES = {
-  ironJaw: {
-    maxHealth: 115,
-    moveSpeed: 1.45,
-    blockChance: 0.36,
-    dodgeChance: 0.12,
-    counterChance: 0.38,
-    recoveryTime: 1.05,
-    lowHpMode: 'rush',
-    combos: [['jab', 'cross'], ['cross', 'uppercut'], ['jab', 'hook']]
-  },
-  flashKid: {
-    maxHealth: 105,
-    moveSpeed: 2.35,
-    blockChance: 0.15,
-    dodgeChance: 0.38,
-    counterChance: 0.48,
-    recoveryTime: 0.72,
-    lowHpMode: 'rush',
-    combos: [['jab', 'jab', 'cross'], ['jab', 'hook'], ['hook', 'cross']]
-  },
-  iceCold: {
-    maxHealth: 125,
-    moveSpeed: 1.82,
-    blockChance: 0.36,
-    dodgeChance: 0.26,
-    counterChance: 0.68,
-    recoveryTime: 0.85,
-    lowHpMode: 'turtle',
-    combos: [['jab', 'cross', 'hook'], ['cross', 'hook'], ['jab', 'uppercut']]
-  },
-  goldenKing: {
-    maxHealth: 145,
-    moveSpeed: 2.05,
-    blockChance: 0.32,
-    dodgeChance: 0.25,
-    counterChance: 0.58,
-    recoveryTime: 0.68,
-    lowHpMode: 'rush',
-    combos: [['jab', 'cross', 'uppercut'], ['hook', 'cross', 'hook'], ['cross', 'uppercut']]
-  },
-  viperFang: {
-    maxHealth: 110,
-    moveSpeed: 2.15,
-    blockChance: 0.2,
-    dodgeChance: 0.34,
-    counterChance: 0.56,
-    recoveryTime: 0.76,
-    lowHpMode: 'rush',
-    combos: [['hook', 'jab', 'cross'], ['jab', 'uppercut'], ['hook', 'uppercut']]
-  },
-  titanRex: {
-    maxHealth: 160,
-    moveSpeed: 1.25,
-    blockChance: 0.44,
-    dodgeChance: 0.08,
-    counterChance: 0.62,
-    recoveryTime: 1.15,
-    lowHpMode: 'turtle',
-    combos: [['cross', 'uppercut'], ['hook', 'uppercut'], ['jab', 'cross', 'uppercut']]
-  }
-};
-
-export class OpponentAI {
-  constructor(opponent, boxingCtrl, combatSystem, onEvent) {
-    this.opponent = opponent;
-    this.boxingCtrl = boxingCtrl;
-    this.combatSystem = combatSystem;
-    this.onEvent = onEvent;
-
-    this.enabled = true;
-    this.playerAnchor = new THREE.Vector3(0, 0, 1.45);
-    this.strikeZ = 0.34;
-    this.lowHpAlerted = false;
-
-    this.reset();
+    this.bgmTimer = null;
+    this.bgmStep = 0;
   }
 
-  getProfile() {
-    return AI_PROFILES[this.opponent.presetKey] || AI_PROFILES.ironJaw;
-  }
-
-  isLowHealth() {
-    const maxHp = Math.max(1, this.combatSystem.oppMaxHealth);
-    return this.combatSystem.oppHealth / maxHp <= 0.35;
-  }
-
-  // Trả về thông số hiệu dụng theo mức máu hiện tại
-  getEffectiveStats() {
-    const base = this.getProfile();
-    if (!this.isLowHealth()) {
-      return {
-        moveSpeed: base.moveSpeed,
-        blockChance: base.blockChance,
-        dodgeChance: base.dodgeChance,
-        counterChance: base.counterChance,
-        recoveryTime: base.recoveryTime,
-        attackChance: 0.56
-      };
+  unlock() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.noiseBuffer = this.createNoiseBuffer();
     }
-
-    if (base.lowHpMode === 'turtle') {
-      return {
-        moveSpeed: base.moveSpeed * 0.85,
-        blockChance: Math.min(0.75, base.blockChance + 0.28),
-        dodgeChance: Math.min(0.5, base.dodgeChance + 0.1),
-        counterChance: Math.min(0.88, base.counterChance + 0.22),
-        recoveryTime: base.recoveryTime * 0.9,
-        attackChance: 0.34
-      };
-    }
-
-    // Chế độ 'rush': đánh liều hơn, nhịp hồi phục nhanh hơn
-    return {
-      moveSpeed: base.moveSpeed * 1.18,
-      blockChance: Math.max(0.08, base.blockChance - 0.1),
-      dodgeChance: Math.min(0.5, base.dodgeChance + 0.06),
-      counterChance: Math.min(0.82, base.counterChance + 0.14),
-      recoveryTime: base.recoveryTime * 0.68,
-      attackChance: 0.78
-    };
-  }
-
-  reset() {
-    this.state = AI_STATES.IDLE;
-    this.stateTimer = 0.7;
-    this.recoveryTimer = 0.4;
-    this.comboQueue = [];
-    this.betweenPunchTimer = 0;
-    this.pendingCounter = false;
-    this.lowHpAlerted = false;
-
-    this.moveTarget = new THREE.Vector3(0, 0, this.strikeZ);
-    this.strafeDir = 1;
-  }
-
-  setEnabled(flag) {
-    this.enabled = flag;
-    if (!flag && this.isControllable()) {
-      this.state = AI_STATES.IDLE;
-      this.comboQueue = [];
-      this.opponent.setIdle();
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
   }
 
-  isControllable() {
-    return (
-      this.state !== AI_STATES.TAKE_DAMAGE &&
-      this.state !== AI_STATES.STUN &&
-      this.state !== AI_STATES.KNOCKDOWN &&
-      this.state !== AI_STATES.GET_UP &&
-      this.state !== AI_STATES.KNOCKOUT
-    );
+  createNoiseBuffer() {
+    const length = this.ctx.sampleRate * 1.5;
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
   }
 
-  isInStrikeRange() {
-    const pos = this.opponent.root.position;
-    return pos.z >= this.strikeZ - 0.16 && Math.abs(pos.x) <= 0.34;
+  setSfxEnabled(enabled) {
+    this.sfxEnabled = enabled;
   }
 
-  onPlayerAttack(punchType) {
-    if (!this.enabled || this.combatSystem.matchEnded) return;
-    if (this.state !== AI_STATES.IDLE && this.state !== AI_STATES.APPROACH) return;
-    if (!this.isInStrikeRange()) return;
+  setBgmEnabled(enabled) {
+    this.bgmEnabled = enabled;
+    if (!enabled) this.stopBGM();
+  }
 
-    const eff = this.getEffectiveStats();
-    const roll = Math.random();
-    const dodgeBonus = punchType === 'uppercut' || punchType === 'hook' ? 0.08 : 0;
+  playPunchHit(heavy = false, crit = false) {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
 
-    if (roll < eff.dodgeChance + dodgeBonus) {
-      this.enterDodge(Math.random() < 0.5 ? -1 : 1);
-      this.pendingCounter = Math.random() < eff.counterChance;
-    } else if (roll < eff.dodgeChance + dodgeBonus + eff.blockChance) {
-      this.enterBlock(0.8 + Math.random() * 0.35);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = crit ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 150 : 180, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + (heavy ? 0.16 : 0.1));
+
+    gain.gain.setValueAtTime(crit ? 0.42 : heavy ? 0.34 : 0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.18 : 0.12));
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(crit ? 1400 : 850, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(crit ? 0.35 : 0.22, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+      src.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 0.1);
     }
   }
 
-  onCombatEvent(ev) {
-    if (ev.type === 'playerHit' || ev.type === 'critHit' || ev.type === 'counterHit') {
-      this.comboQueue = [];
-      this.pendingCounter = false;
-      this.state = AI_STATES.TAKE_DAMAGE;
-      this.stateTimer = 0.28;
-    } else if (ev.type === 'oppStun') {
-      this.comboQueue = [];
-      this.pendingCounter = false;
-      this.state = AI_STATES.STUN;
-      this.stateTimer = 2.2;
-    } else if (ev.type === 'oppKnockdown') {
-      this.comboQueue = [];
-      this.pendingCounter = false;
-      this.state = AI_STATES.KNOCKDOWN;
-      this.stateTimer = 2.2;
-    } else if (ev.type === 'oppKO') {
-      this.comboQueue = [];
-      this.pendingCounter = false;
-      this.state = AI_STATES.KNOCKOUT;
-    } else if (ev.type === 'oppBlock' && this.enabled) {
-      if (Math.random() < this.getEffectiveStats().counterChance) {
-        this.pendingCounter = true;
-      }
-    }
+  playBlock() {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(85, now + 0.08);
+
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
   }
 
-  enterIdle(duration = 0.65) {
-    this.state = AI_STATES.IDLE;
-    this.stateTimer = duration;
-    this.opponent.setIdle();
+  playWhoosh() {
+    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(1250, now + 0.09);
+    filter.Q.setValueAtTime(2.0, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.12);
   }
 
-  enterApproach(toStrikePocket = true) {
-    this.state = AI_STATES.APPROACH;
-    if (toStrikePocket) {
-      this.moveTarget.set((Math.random() - 0.5) * 0.24, 0, this.strikeZ);
-    } else {
-      this.strafeDir *= Math.random() < 0.7 ? -1 : 1;
-      const tx = THREE.MathUtils.clamp(this.strafeDir * (0.45 + Math.random() * 0.55), -1.05, 1.05);
-      const tz = -0.35 - Math.random() * 0.4;
-      this.moveTarget.set(tx, 0, tz);
-    }
-    this.stateTimer = 1.6;
-    this.opponent.setMoving(true);
+  playFootstep() {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(105, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.045);
+
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.06);
   }
 
-  enterBlock(duration = 0.85) {
-    this.state = AI_STATES.BLOCK;
-    this.stateTimer = duration;
-    this.opponent.setBlock(true, duration);
-  }
+  playBell(strikes = 1, pitchScale = 1) {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const harmonics = [780, 1210, 1890, 2620];
 
-  enterDodge(dir) {
-    this.state = AI_STATES.DODGE;
-    this.stateTimer = 0.45;
-    this.opponent.triggerDodge(dir);
-  }
+    for (let s = 0; s < strikes; s++) {
+      const start = this.ctx.currentTime + s * 0.24;
+      harmonics.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * pitchScale, start);
 
-  enterAttackCombo() {
-    const combos = this.getProfile().combos;
-    const picked = combos[Math.floor(Math.random() * combos.length)];
-    this.comboQueue = [...picked];
-    this.state = AI_STATES.ATTACK;
-    this.betweenPunchTimer = 0;
-    this.launchNextComboPunch();
-  }
+        const vol = 0.18 / (idx + 1);
+        gain.gain.setValueAtTime(vol, start);
+        gain.gain.exponentialRampToValueAtTime(0.0008, start + 1.15);
 
-  enterCounterAttack() {
-    this.pendingCounter = false;
-    const pool = ['cross', 'hook', 'uppercut'];
-    const move = pool[Math.floor(Math.random() * pool.length)];
-    this.comboQueue = [move];
-    this.state = AI_STATES.COUNTER_ATTACK;
-    this.betweenPunchTimer = 0;
-    this.onEvent?.({ type: 'aiCounter', label: 'PHẢN CÔNG!' });
-    this.launchNextComboPunch();
-  }
-
-  launchNextComboPunch() {
-    if (this.comboQueue.length === 0) return false;
-    const nextMove = this.comboQueue.shift();
-    return this.opponent.triggerAttack(nextMove);
-  }
-
-  updateFacingAndBounds(dt) {
-    const pos = this.opponent.root.position;
-    pos.x = THREE.MathUtils.clamp(pos.x, -1.6, 1.6);
-    pos.z = THREE.MathUtils.clamp(pos.z, -1.4, this.strikeZ + 0.04);
-
-    const dx = this.playerAnchor.x - pos.x;
-    const dz = this.playerAnchor.z - pos.z;
-    const desiredRotY = Math.atan2(dx, dz);
-    this.opponent.root.rotation.y = THREE.MathUtils.lerp(
-      this.opponent.root.rotation.y,
-      desiredRotY,
-      Math.min(1, dt * 10)
-    );
-  }
-
-  update(dt) {
-    this.updateFacingAndBounds(dt);
-
-    if (this.state === AI_STATES.KNOCKOUT || this.combatSystem.matchEnded) {
-      return;
-    }
-
-    // Thông báo một lần khi máu xuống thấp (<= 35%)
-    if (!this.lowHpAlerted && this.isLowHealth()) {
-      this.lowHpAlerted = true;
-      const mode = this.getProfile().lowHpMode;
-      this.onEvent?.({
-        type: 'aiLowHp',
-        label: mode === 'turtle' ? 'THỦ CHẶT CHỜ Đòn!' : 'ĐÁNH LIỀU!'
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(start);
+        osc.stop(start + 1.2);
       });
     }
+  }
 
-    if (this.state === AI_STATES.KNOCKDOWN) {
-      this.stateTimer -= dt;
-      if (this.stateTimer <= 0) {
-        this.state = AI_STATES.GET_UP;
-        this.stateTimer = 0.95;
-        this.opponent.triggerGetUp();
-        this.combatSystem.restoreOpponentAfterGetUp(0.35);
-        this.onEvent?.({ type: 'aiGetUp', label: 'ĐỐI THỦ ĐỨNG DẬY!' });
+  // Tiếng trọng tài đếm nhịp khi Knockdown
+  playRefereeCount() {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.11);
+
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  // Tiếng thở dốc khi thể lực xuống thấp
+  playPanting() {
+    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.frequency.exponentialRampToValueAtTime(980, now + 0.14);
+    filter.Q.setValueAtTime(1.6, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.23);
+  }
+
+  // Tiếng chuông báo còn 10 giây cuối hiệp
+  playTenSecondTick() {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1560, now);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  playCrowdCheer(duration = 1.1) {
+    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(950, now);
+    filter.Q.setValueAtTime(0.75, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + duration + 0.05);
+  }
+
+  startBGM() {
+    if (!this.bgmEnabled || !this.ctx || this.bgmTimer) return;
+
+    const bassPattern = [110, 0, 110, 130.8, 146.8, 0, 130.8, 98];
+    const leadPattern = [440, 0, 523.25, 0, 587.33, 523.25, 440, 392];
+
+    this.bgmTimer = setInterval(() => {
+      if (!this.bgmEnabled || !this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const step = this.bgmStep % 8;
+      this.bgmStep++;
+
+      const bassFreq = bassPattern[step];
+      if (bassFreq > 0) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(bassFreq, now);
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
       }
-      return;
-    }
 
-    if (this.state === AI_STATES.GET_UP) {
-      this.stateTimer -= dt;
-      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
-        this.recoveryTimer = 0.6;
-        this.enterIdle(0.5);
+      const leadFreq = leadPattern[step];
+      if (leadFreq > 0 && this.bgmStep > 8) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(leadFreq, now);
+        gain.gain.setValueAtTime(0.03, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
       }
-      return;
-    }
 
-    if (this.state === AI_STATES.TAKE_DAMAGE) {
-      this.stateTimer -= dt;
-      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
-        const eff = this.getEffectiveStats();
-        if (this.boxingCtrl.comboCount >= 3 && Math.random() < eff.blockChance + 0.25) {
-          this.enterBlock(0.8);
+      if (step % 2 === 0) {
+        const kick = this.ctx.createOscillator();
+        const kGain = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(125, now);
+        kick.frequency.exponentialRampToValueAtTime(38, now + 0.08);
+        kGain.gain.setValueAtTime(0.08, now);
+        kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        kick.connect(kGain);
+        kGain.connect(this.ctx.destination);
+        kick.start(now);
+        kick.stop(now + 0.1);
+      }
+    }, 227);
+  }
+
+  stopBGM() {
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+}
+`,
+
+  'src/MobileControls.js': `export class MobileControls {
+  constructor(handlers) {
+    this.handlers = handlers || {};
+    this.container = document.getElementById('mobile-controls');
+    this.mode = 'auto'; // 'auto' | 'show' | 'hide'
+    this.fightActive = false;
+
+    this.activePointers = new Map();
+    this.blockPointers = new Set();
+
+    this.bindButtons();
+  }
+
+  isTouchDevice() {
+    return (
+      'ontouchstart' in window ||
+      (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+      window.matchMedia('(pointer: coarse)').matches
+    );
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.refreshVisibility();
+  }
+
+  // Đổi bố cục nút: 'default' (cụm 2 góc dưới) hoặc 'wide' (đẩy ra 2 mép trái/phải)
+  setLayoutPosition(pos) {
+    if (!this.container) return;
+    this.container.classList.toggle('wide-layout', pos === 'wide');
+  }
+
+  setOpacity(opacityValue) {
+    if (!this.container) return;
+    this.container.style.setProperty('--touch-opacity', String(opacityValue));
+  }
+
+  setFightActive(active) {
+    this.fightActive = active;
+    if (!active) {
+      this.releaseAll();
+    }
+    this.refreshVisibility();
+  }
+
+  refreshVisibility() {
+    if (!this.container) return;
+    let visible = false;
+    if (this.fightActive) {
+      if (this.mode === 'show') visible = true;
+      else if (this.mode === 'auto') visible = this.isTouchDevice() || window.innerWidth <= 1024;
+    }
+    this.container.classList.toggle('hidden', !visible);
+  }
+
+  triggerHaptic(ms) {
+    if (navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch (_) {}
+    }
+  }
+
+  bindButtons() {
+    if (!this.container) return;
+
+    this.container.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    this.container.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+    const buttons = this.container.querySelectorAll('button[data-action]');
+    buttons.forEach((btn) => {
+      const action = btn.dataset.action;
+
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (!this.fightActive) return;
+
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+        btn.classList.add('pressed');
+        this.activePointers.set(e.pointerId, { btn, action });
+        this.triggerHaptic(14);
+
+        if (action === 'block') {
+          this.blockPointers.add(e.pointerId);
+          this.handlers.onBlock?.(true);
+        } else if (action === 'dodgeLeft') {
+          this.handlers.onDodge?.(-1);
+        } else if (action === 'dodgeRight') {
+          this.handlers.onDodge?.(1);
         } else {
-          this.enterIdle(0.28);
+          this.handlers.onPunch?.(action);
         }
-      }
-      return;
-    }
+      });
 
-    if (this.state === AI_STATES.STUN) {
-      this.stateTimer -= dt;
-      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
-        this.recoveryTimer = 0.5;
-        this.enterIdle(0.4);
-      }
-      return;
-    }
+      const releasePointer = (e) => {
+        const entry = this.activePointers.get(e.pointerId);
+        if (!entry) return;
+        entry.btn.classList.remove('pressed');
+        this.activePointers.delete(e.pointerId);
 
-    if (!this.enabled) return;
-
-    if (this.recoveryTimer > 0) {
-      this.recoveryTimer = Math.max(0, this.recoveryTimer - dt);
-    }
-
-    const eff = this.getEffectiveStats();
-
-    if (this.state === AI_STATES.BLOCK || this.state === AI_STATES.DODGE) {
-      this.stateTimer -= dt;
-      if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
-        if (this.pendingCounter && this.isInStrikeRange()) {
-          this.enterCounterAttack();
-        } else {
-          this.enterIdle(0.32);
+        if (entry.action === 'block') {
+          this.blockPointers.delete(e.pointerId);
+          if (this.blockPointers.size === 0) {
+            this.handlers.onBlock?.(false);
+          }
         }
+      };
+
+      btn.addEventListener('pointerup', releasePointer);
+      btn.addEventListener('pointercancel', releasePointer);
+      btn.addEventListener('lostpointercapture', releasePointer);
+    });
+  }
+
+  releaseAll() {
+    this.activePointers.forEach((entry) => {
+      entry.btn.classList.remove('pressed');
+    });
+    this.activePointers.clear();
+    if (this.blockPointers.size > 0) {
+      this.blockPointers.clear();
+      this.handlers.onBlock?.(false);
+    }
+  }
+}
+`,
+
+  'src/HUD.js': `export class HUD {
+  constructor(callbacks) {
+    this.cb = callbacks || {};
+
+    this.screens = {
+      menu: document.getElementById('screen-menu'),
+      select: document.getElementById('screen-select'),
+      pause: document.getElementById('screen-pause'),
+      result: document.getElementById('screen-result'),
+      settings: document.getElementById('screen-settings')
+    };
+
+    this.fightHud = document.getElementById('fight-hud');
+    this.floatingLayer = document.getElementById('floating-layer');
+    this.screenFlash = document.getElementById('screen-flash');
+    this.stateVignette = document.getElementById('state-vignette');
+    this.roundBanner = document.getElementById('round-banner');
+    this.roundBannerTitle = document.getElementById('round-banner-title');
+    this.roundBannerSub = document.getElementById('round-banner-sub');
+
+    this.els = {
+      menuBest: document.getElementById('menu-best-score'),
+      hudBest: document.getElementById('hud-best'),
+      hudLadder: document.getElementById('hud-ladder'),
+      selectHeading: document.getElementById('select-heading'),
+      freeOppSection: document.getElementById('free-opp-section'),
+      ladderPreviewSection: document.getElementById('ladder-preview-section'),
+      pHpFill: document.getElementById('p-hp-fill'),
+      pHpVal: document.getElementById('p-hp-val'),
+      pStFill: document.getElementById('p-st-fill'),
+      oHpFill: document.getElementById('o-hp-fill'),
+      oHpVal: document.getElementById('o-hp-val'),
+      oName: document.getElementById('o-name'),
+      oStunFill: document.getElementById('o-stun-fill'),
+      round: document.getElementById('hud-round'),
+      timer: document.getElementById('hud-timer'),
+      score: document.getElementById('hud-score'),
+      comboBadge: document.getElementById('combo-badge'),
+      comboCount: document.getElementById('combo-count'),
+      newRecordPill: document.getElementById('new-record-pill'),
+      btnResultNext: document.getElementById('btn-result-next'),
+      resBadge: document.getElementById('result-badge'),
+      resTitle: document.getElementById('result-title'),
+      resScore: document.getElementById('res-score'),
+      resCombo: document.getElementById('res-combo'),
+      resBest: document.getElementById('res-best'),
+      setSfx: document.getElementById('set-sfx'),
+      setBgm: document.getElementById('set-bgm'),
+      setQuality: document.getElementById('set-quality'),
+      setShadows: document.getElementById('set-shadows'),
+      setTouch: document.getElementById('set-touch'),
+      setTouchPos: document.getElementById('set-touch-pos'),
+      setTouchOpacity: document.getElementById('set-touch-opacity')
+    };
+
+    this.flashTimeout = null;
+    this.vignetteTimeout = null;
+    this.bannerTimeout = null;
+    this.bindMenuEvents();
+  }
+
+  bindClick(id, fn) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', fn);
+  }
+
+  bindMenuEvents() {
+    this.bindClick('btn-menu-ladder', () => this.cb.onOpenSelect?.('ladder'));
+    this.bindClick('btn-menu-play', () => this.cb.onOpenSelect?.('free'));
+    this.bindClick('btn-menu-settings', () => this.cb.onOpenSettings?.('menu'));
+
+    this.bindClick('btn-select-back', () => this.cb.onOpenMenu?.());
+    this.bindClick('btn-select-fight', () => this.cb.onStartFight?.());
+
+    this.bindClick('btn-pause', () => this.cb.onTogglePause?.());
+    this.bindClick('btn-pause-resume', () => this.cb.onTogglePause?.());
+    this.bindClick('btn-pause-restart', () => this.cb.onRestartFight?.());
+    this.bindClick('btn-pause-settings', () => this.cb.onOpenSettings?.('pause'));
+    this.bindClick('btn-pause-menu', () => this.cb.onOpenMenu?.());
+
+    this.bindClick('btn-result-next', () => this.cb.onNextLadderOpponent?.());
+    this.bindClick('btn-result-rematch', () => this.cb.onRestartFight?.());
+    this.bindClick('btn-result-select', () => this.cb.onOpenSelect?.());
+    this.bindClick('btn-result-menu', () => this.cb.onOpenMenu?.());
+
+    this.bindClick('btn-settings-close', () => this.cb.onCloseSettings?.());
+
+    const gloveBtns = document.querySelectorAll('#glove-picker .swatch-btn');
+    gloveBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        gloveBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.cb.onSelectGlove?.(btn.dataset.glove);
+      });
+    });
+
+    const oppBtns = document.querySelectorAll('#opponent-picker .opp-card');
+    oppBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        oppBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.cb.onSelectOpponent?.(btn.dataset.opp);
+      });
+    });
+
+    if (this.els.setSfx) {
+      this.els.setSfx.addEventListener('change', (e) => {
+        this.cb.onChangeSfx?.(e.target.checked);
+      });
+    }
+    if (this.els.setBgm) {
+      this.els.setBgm.addEventListener('change', (e) => {
+        this.cb.onChangeBgm?.(e.target.checked);
+      });
+    }
+    if (this.els.setQuality) {
+      this.els.setQuality.addEventListener('change', (e) => {
+        this.cb.onChangeQuality?.(e.target.value);
+      });
+    }
+    if (this.els.setShadows) {
+      this.els.setShadows.addEventListener('change', (e) => {
+        this.cb.onChangeShadows?.(e.target.checked);
+      });
+    }
+    if (this.els.setTouch) {
+      this.els.setTouch.addEventListener('change', (e) => {
+        this.cb.onChangeTouchMode?.(e.target.value);
+      });
+    }
+    if (this.els.setTouchPos) {
+      this.els.setTouchPos.addEventListener('change', (e) => {
+        this.cb.onChangeTouchPos?.(e.target.value);
+      });
+    }
+    if (this.els.setTouchOpacity) {
+      this.els.setTouchOpacity.addEventListener('change', (e) => {
+        this.cb.onChangeTouchOpacity?.(Number.parseFloat(e.target.value));
+      });
+    }
+  }
+
+  configureSelectMode(mode) {
+    const isLadder = mode === 'ladder';
+    if (this.els.selectHeading) {
+      this.els.selectHeading.textContent = isLadder ? 'ARCADE LADDER (6 TRẬN)' : 'CHỌN TRẬN ĐẤU';
+    }
+    if (this.els.freeOppSection) {
+      this.els.freeOppSection.classList.toggle('hidden', isLadder);
+    }
+    if (this.els.ladderPreviewSection) {
+      this.els.ladderPreviewSection.classList.toggle('hidden', !isLadder);
+    }
+  }
+
+  setBestScore(best) {
+    const text = String(best || 0);
+    if (this.els.menuBest) this.els.menuBest.textContent = text;
+    if (this.els.hudBest) this.els.hudBest.textContent = text;
+    if (this.els.resBest) this.els.resBest.textContent = text;
+  }
+
+  hideAllScreens() {
+    Object.values(this.screens).forEach((s) => {
+      if (s) s.classList.add('hidden');
+    });
+  }
+
+  showScreen(name) {
+    this.hideAllScreens();
+    if (name && this.screens[name]) {
+      this.screens[name].classList.remove('hidden');
+    }
+    if (this.fightHud) {
+      const showHud = name === null || name === 'pause';
+      this.fightHud.classList.toggle('hidden', !showHud);
+    }
+    if (name !== null) {
+      this.setStateVignette(null, 0);
+    }
+  }
+
+  // Viền trạng thái màn hình: 'low-hp' (duy trì khi máu thấp) | 'stun' | 'counter' (chớp ngắn)
+  setStateVignette(mode, durationMs = 420) {
+    if (!this.stateVignette) return;
+    clearTimeout(this.vignetteTimeout);
+    this.stateVignette.className = mode || '';
+
+    if (mode && durationMs > 0) {
+      this.vignetteTimeout = setTimeout(() => {
+        if (this.stateVignette && this.stateVignette.className === mode) {
+          this.stateVignette.className = '';
+        }
+      }, durationMs);
+    }
+  }
+
+  showResult(isVictory, reasonTitle, stats) {
+    this.showScreen('result');
+    if (this.els.resBadge) {
+      this.els.resBadge.textContent = isVictory ? 'CHIẾN THẮNG!' : 'THẤT BẠI!';
+      this.els.resBadge.className = 'result-badge ' + (isVictory ? 'victory' : 'defeat');
+    }
+    if (this.els.resTitle) this.els.resTitle.textContent = reasonTitle;
+    if (this.els.resScore) this.els.resScore.textContent = String(stats.score || 0);
+    if (this.els.resCombo) this.els.resCombo.textContent = 'x' + String(stats.maxCombo || 0);
+    if (this.els.resBest) this.els.resBest.textContent = String(stats.bestScore || 0);
+    if (this.els.newRecordPill) {
+      this.els.newRecordPill.classList.toggle('hidden', !stats.isNewRecord);
+    }
+    if (this.els.btnResultNext) {
+      this.els.btnResultNext.classList.toggle('hidden', !stats.canAdvanceLadder);
+    }
+  }
+
+  showRoundBanner(title, subtitle, durationMs = 1350) {
+    if (!this.roundBanner) return;
+    if (this.roundBannerTitle) this.roundBannerTitle.textContent = title;
+    if (this.roundBannerSub) this.roundBannerSub.textContent = subtitle;
+    this.roundBanner.classList.remove('hidden');
+    clearTimeout(this.bannerTimeout);
+    this.bannerTimeout = setTimeout(() => {
+      if (this.roundBanner) this.roundBanner.classList.add('hidden');
+    }, durationMs);
+  }
+
+  formatTime(sec) {
+    const clamped = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  updateFightHud(data) {
+    const pHpPct = (data.playerHp / data.playerMaxHp) * 100;
+    const pStPct = (data.playerStamina / data.playerMaxStamina) * 100;
+    const oHpPct = (data.oppHp / data.oppMaxHp) * 100;
+    const oStunPct = (data.oppStun / data.oppMaxStun) * 100;
+
+    if (this.els.pHpFill) this.els.pHpFill.style.width = pHpPct + '%';
+    if (this.els.pHpVal) this.els.pHpVal.textContent = String(Math.ceil(data.playerHp));
+    if (this.els.pStFill) this.els.pStFill.style.width = pStPct + '%';
+
+    if (this.els.oHpFill) this.els.oHpFill.style.width = oHpPct + '%';
+    if (this.els.oHpVal) this.els.oHpVal.textContent = String(Math.ceil(data.oppHp));
+    if (this.els.oName) this.els.oName.textContent = data.oppName;
+    if (this.els.oStunFill) this.els.oStunFill.style.width = oStunPct + '%';
+
+    if (this.els.round) this.els.round.textContent = 'HIỆP ' + data.round + '/' + data.maxRounds;
+    if (this.els.timer) this.els.timer.textContent = this.formatTime(data.timeLeft);
+    if (this.els.score) this.els.score.textContent = String(data.score);
+    if (this.els.hudBest) this.els.hudBest.textContent = String(data.bestScore || 0);
+
+    if (this.els.hudLadder) {
+      this.els.hudLadder.classList.toggle('hidden', !data.isLadder);
+      if (data.isLadder) {
+        this.els.hudLadder.textContent = 'LADDER ' + data.ladderIndex + '/' + data.ladderTotal;
       }
-      return;
     }
 
-    if (this.state === AI_STATES.ATTACK || this.state === AI_STATES.COUNTER_ATTACK) {
-      if (this.opponent.state === 'attack') return;
-
-      if (this.comboQueue.length > 0 && this.isInStrikeRange()) {
-        this.betweenPunchTimer += dt;
-        if (this.betweenPunchTimer >= 0.1) {
-          this.betweenPunchTimer = 0;
-          this.launchNextComboPunch();
-        }
+    if (this.els.comboBadge && this.els.comboCount) {
+      if (data.combo >= 2) {
+        this.els.comboBadge.classList.remove('hidden');
+        this.els.comboCount.textContent = 'x' + data.combo;
       } else {
-        this.recoveryTimer = eff.recoveryTime;
-        if (Math.random() < 0.42) {
-          this.enterApproach(false);
-        } else {
-          this.enterIdle(0.42);
-        }
-      }
-      return;
-    }
-
-    if (this.state === AI_STATES.APPROACH) {
-      this.stateTimer -= dt;
-      const pos = this.opponent.root.position;
-      const toTarget = this.moveTarget.clone().sub(pos);
-      toTarget.y = 0;
-      const dist = toTarget.length();
-
-      if (dist <= 0.08 || this.stateTimer <= 0) {
-        if (this.isInStrikeRange() && this.recoveryTimer <= 0) {
-          this.enterAttackCombo();
-        } else {
-          this.enterIdle(0.42);
-        }
-      } else {
-        toTarget.normalize();
-        const step = Math.min(dist, eff.moveSpeed * dt);
-        pos.addScaledVector(toTarget, step);
-        this.opponent.setMoving(true);
-      }
-      return;
-    }
-
-    if (this.state === AI_STATES.IDLE) {
-      this.stateTimer -= dt;
-
-      if (this.recoveryTimer <= 0 && this.isInStrikeRange() && this.boxingCtrl.stamina < 22) {
-        this.enterCounterAttack();
-        return;
-      }
-
-      if (this.stateTimer > 0) return;
-
-      if (!this.isInStrikeRange()) {
-        this.enterApproach(true);
-        return;
-      }
-
-      if (this.recoveryTimer > 0) {
-        this.stateTimer = 0.2;
-        return;
-      }
-
-      const roll = Math.random();
-      if (roll < eff.attackChance) {
-        this.enterAttackCombo();
-      } else if (roll < eff.attackChance + 0.12) {
-        this.enterApproach(false);
-      } else if (roll < eff.attackChance + 0.12 + eff.blockChance * 0.55) {
-        this.enterBlock(0.85);
-      } else {
-        this.enterDodge(Math.random() < 0.5 ? -1 : 1);
+        this.els.comboBadge.classList.add('hidden');
       }
     }
+
+    // Viền cảnh báo khi máu người chơi xuống thấp (<= 30%)
+    if (this.stateVignette && data.playerHp > 0 && pHpPct <= 30) {
+      if (this.stateVignette.className === '') {
+        this.stateVignette.className = 'low-hp';
+      }
+    } else if (this.stateVignette && this.stateVignette.className === 'low-hp') {
+      this.stateVignette.className = '';
+    }
+  }
+
+  spawnFloatingText(text, extraClass = '') {
+    if (!this.floatingLayer || !text) return;
+    const el = document.createElement('div');
+    el.className = 'float-text ' + extraClass;
+    el.textContent = text;
+    el.style.left = (43 + Math.random() * 14) + '%';
+    el.style.top = (34 + Math.random() * 12) + '%';
+    this.floatingLayer.appendChild(el);
+    setTimeout(() => el.remove(), 750);
+  }
+
+  flashScreen(rgbaColor) {
+    if (!this.screenFlash) return;
+    this.screenFlash.style.background = rgbaColor;
+    this.screenFlash.style.opacity = '1';
+    clearTimeout(this.flashTimeout);
+    this.flashTimeout = setTimeout(() => {
+      if (this.screenFlash) this.screenFlash.style.opacity = '0';
+    }, 115);
   }
 }
 `,
@@ -1462,6 +2534,9 @@ export class Game {
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.footstepTimer = 0;
+    this.pantTimer = 0;
+    this.refCountTimer = 0;
+    this.lastTenSecMark = 99;
 
     this.hud = new HUD({
       onOpenMenu: () => this.openMenu(),
@@ -1481,7 +2556,9 @@ export class Game {
       },
       onChangeQuality: (q) => this.sceneManager.setQuality(q),
       onChangeShadows: (en) => this.sceneManager.setShadowsEnabled(en),
-      onChangeTouchMode: (m) => this.mobileControls.setMode(m)
+      onChangeTouchMode: (m) => this.mobileControls.setMode(m),
+      onChangeTouchPos: (pos) => this.mobileControls.setLayoutPosition(pos),
+      onChangeTouchOpacity: (op) => this.mobileControls.setOpacity(op)
     });
 
     this.mobileControls = new MobileControls({
@@ -1604,6 +2681,8 @@ export class Game {
     this.opponent.reset();
     this.combatSystem.reset();
     this.opponentAI.reset();
+    this.lastTenSecMark = 99;
+    this.refCountTimer = 0;
   }
 
   startNewMatch() {
@@ -1643,6 +2722,7 @@ export class Game {
     this.round = roundNum;
     this.roundTimeLeft = this.roundDuration;
     this.roundIntroTimer = 1.35;
+    this.lastTenSecMark = 99;
     this.state = 'fight';
 
     if (roundNum > 1) {
@@ -1785,12 +2865,17 @@ export class Game {
 
     if (ev.type === 'playerHit') {
       this.audio.playPunchHit(false, false);
-    } else if (ev.type === 'critHit' || ev.type === 'counterHit') {
+    } else if (ev.type === 'critHit') {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(0.9);
+    } else if (ev.type === 'counterHit') {
+      this.audio.playPunchHit(true, true);
+      this.audio.playCrowdCheer(1.0);
+      this.hud.setStateVignette('counter', 380);
     } else if (ev.type === 'oppStun') {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(1.2);
+      this.hud.setStateVignette('stun', 900);
     } else if (ev.type === 'oppBlock' || ev.type === 'playerBlock') {
       this.audio.playBlock();
     } else if (ev.type === 'playerDamaged') {
@@ -1799,6 +2884,7 @@ export class Game {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(1.4);
       this.arena.triggerRopeShake(0.04, 0.45);
+      this.refCountTimer = 0.75;
     } else if (ev.type === 'oppKO' || ev.type === 'playerKO') {
       this.audio.playPunchHit(true, true);
       this.audio.playBell(3);
@@ -1861,6 +2947,26 @@ export class Game {
       }
     }
 
+    // Trọng tài đếm số khi đối thủ nằm sàn Knockdown
+    if (this.opponent.state === 'knockdown') {
+      this.refCountTimer -= realDt;
+      if (this.refCountTimer <= 0) {
+        this.refCountTimer = 0.75;
+        this.audio.playRefereeCount();
+      }
+    }
+
+    // Tiếng thở dốc khi thể lực xuống thấp (< 28%)
+    if (!this.boxingCtrl.isKnockedOut && this.boxingCtrl.stamina / this.boxingCtrl.maxStamina < 0.28) {
+      this.pantTimer -= realDt;
+      if (this.pantTimer <= 0) {
+        this.pantTimer = 0.65;
+        this.audio.playPanting();
+      }
+    } else {
+      this.pantTimer = 0;
+    }
+
     if (this.combatSystem.matchEnded) {
       this.koEndTimer -= realDt;
       if (this.koEndTimer <= 0) {
@@ -1880,6 +2986,14 @@ export class Game {
 
     if (this.roundIntroTimer <= 0) {
       this.roundTimeLeft -= realDt;
+
+      // Chuông báo còn 10 giây cuối mỗi hiệp
+      const ceilSec = Math.ceil(this.roundTimeLeft);
+      if (ceilSec <= 10 && ceilSec >= 1 && ceilSec < this.lastTenSecMark) {
+        this.lastTenSecMark = ceilSec;
+        this.audio.playTenSecondTick();
+      }
+
       if (this.roundTimeLeft <= 0) {
         this.audio.playBell(2);
         if (this.round < this.maxRounds) {
@@ -1953,4 +3067,4 @@ for (const [relPath, content] of Object.entries(files)) {
   console.log('Updated:', relPath);
 }
 
-console.log('\nHoàn tất cập nhật Telegraph, hành vi theo mức máu & 6 võ sĩ tại:', ROOT);
+console.log('\nHoàn tất cập nhật Đồ họa, VFX & Âm thanh tại:', ROOT);

@@ -9,7 +9,6 @@ export class AudioManager {
     this.bgmStep = 0;
   }
 
-  // Mở khóa AudioContext sau thao tác chạm/phím đầu tiên của người dùng
   unlock() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -41,12 +40,10 @@ export class AudioManager {
     if (!enabled) this.stopBGM();
   }
 
-  // 1. Tiếng đấm trúng (nhẹ / nặng / crit)
   playPunchHit(heavy = false, crit = false) {
     if (!this.sfxEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // Lực trầm (sub thump)
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = crit ? 'sawtooth' : 'triangle';
@@ -61,7 +58,6 @@ export class AudioManager {
     osc.start(now);
     osc.stop(now + 0.2);
 
-    // Tiếng đập găng (noise burst)
     if (this.noiseBuffer) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
@@ -83,7 +79,6 @@ export class AudioManager {
     }
   }
 
-  // 2. Tiếng đỡ đòn
   playBlock() {
     if (!this.sfxEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -103,7 +98,6 @@ export class AudioManager {
     osc.stop(now + 0.1);
   }
 
-  // 3. Tiếng vung tay / né đòn
   playWhoosh() {
     if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
@@ -128,7 +122,6 @@ export class AudioManager {
     src.stop(now + 0.12);
   }
 
-  // 4. Tiếng bước chân trên thảm võ đài
   playFootstep() {
     if (!this.sfxEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -148,8 +141,7 @@ export class AudioManager {
     osc.stop(now + 0.06);
   }
 
-  // 5. Tiếng chuông bắt đầu / kết thúc hiệp / K.O.
-  playBell(strikes = 1) {
+  playBell(strikes = 1, pitchScale = 1) {
     if (!this.sfxEnabled || !this.ctx) return;
     const harmonics = [780, 1210, 1890, 2620];
 
@@ -159,7 +151,7 @@ export class AudioManager {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, start);
+        osc.frequency.setValueAtTime(freq * pitchScale, start);
 
         const vol = 0.18 / (idx + 1);
         gain.gain.setValueAtTime(vol, start);
@@ -173,7 +165,71 @@ export class AudioManager {
     }
   }
 
-  // 6. Tiếng khán giả cổ vũ
+  // Tiếng trọng tài đếm nhịp khi Knockdown
+  playRefereeCount() {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.11);
+
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  // Tiếng thở dốc khi thể lực xuống thấp
+  playPanting() {
+    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.frequency.exponentialRampToValueAtTime(980, now + 0.14);
+    filter.Q.setValueAtTime(1.6, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.23);
+  }
+
+  // Tiếng chuông báo còn 10 giây cuối hiệp
+  playTenSecondTick() {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1560, now);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
   playCrowdCheer(duration = 1.1) {
     if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
@@ -199,7 +255,6 @@ export class AudioManager {
     src.stop(now + duration + 0.05);
   }
 
-  // 7. Nhạc nền arcade boxing tổng hợp (132 BPM, nhẹ CPU)
   startBGM() {
     if (!this.bgmEnabled || !this.ctx || this.bgmTimer) return;
 
@@ -212,7 +267,6 @@ export class AudioManager {
       const step = this.bgmStep % 8;
       this.bgmStep++;
 
-      // Bass synth
       const bassFreq = bassPattern[step];
       if (bassFreq > 0) {
         const osc = this.ctx.createOscillator();
@@ -227,7 +281,6 @@ export class AudioManager {
         osc.stop(now + 0.19);
       }
 
-      // Lead arcade nhẹ
       const leadFreq = leadPattern[step];
       if (leadFreq > 0 && this.bgmStep > 8) {
         const osc = this.ctx.createOscillator();
@@ -242,7 +295,6 @@ export class AudioManager {
         osc.stop(now + 0.15);
       }
 
-      // Trống kick ở nhịp chẵn
       if (step % 2 === 0) {
         const kick = this.ctx.createOscillator();
         const kGain = this.ctx.createGain();

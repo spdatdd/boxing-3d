@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-// 6 đấu sĩ với ngoại hình, tỷ lệ và nhịp telegraph riêng biệt
 export const OPPONENT_PRESETS = {
   ironJaw: {
     name: 'IRON JAW',
@@ -102,15 +101,55 @@ export class Opponent {
       shoe: this.sm.createToonMaterial(0xd90429),
       hair: this.sm.createToonMaterial(0x1b1b1e),
       eyeWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      dark: new THREE.MeshBasicMaterial({ color: 0x111111 })
+      dark: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+      stunStar: new THREE.MeshBasicMaterial({ color: 0xffd166 })
     };
 
     this.parts = {};
     this.headStyles = {};
     this.hurtMarkers = {};
+    this.stunStars = [];
 
     this.buildBody();
+    this.buildStunHalo();
     this.applyPreset(presetKey);
+  }
+
+  // Vòng sao/tia sáng xoay quanh đầu khi đối thủ bị choáng (Stun)
+  buildStunHalo() {
+    this.stunGroup = new THREE.Group();
+    this.stunGroup.position.set(0, 0.38, 0.02);
+    this.stunGroup.visible = false;
+    this.parts.head.add(this.stunGroup);
+
+    const starGeo = new THREE.OctahedronGeometry(0.045, 0);
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(starGeo, this.mats.stunStar);
+      this.stunGroup.add(mesh);
+      this.stunStars.push({
+        mesh,
+        angle: (i / count) * Math.PI * 2,
+        radius: 0.24
+      });
+    }
+  }
+
+  updateStunHalo() {
+    const active = this.state === 'stun';
+    this.stunGroup.visible = active;
+    if (!active) return;
+
+    for (let i = 0; i < this.stunStars.length; i++) {
+      const s = this.stunStars[i];
+      const a = s.angle + this.time * 6.5;
+      s.mesh.position.set(
+        Math.cos(a) * s.radius,
+        Math.sin(this.time * 9 + i) * 0.025,
+        Math.sin(a) * s.radius
+      );
+      s.mesh.rotation.y += 0.14;
+    }
   }
 
   createPart(geometry, material, outlineScale = 1.07) {
@@ -435,6 +474,7 @@ export class Opponent {
     this.stateTimer = 0;
     this.attackData = null;
     this.hitFlashTimer = 0;
+    if (this.stunGroup) this.stunGroup.visible = false;
   }
 
   getGloveWorldPosition(isLeft) {
@@ -606,6 +646,7 @@ export class Opponent {
     rightLeg.knee.rotation.x = THREE.MathUtils.lerp(rightLeg.knee.rotation.x, target.rKrx, k);
 
     mouth.scale.y = THREE.MathUtils.lerp(mouth.scale.y, target.mouthScaleY, k);
+    this.updateStunHalo();
   }
 
   applyAttackPose(dt, target) {

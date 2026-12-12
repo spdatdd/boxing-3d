@@ -61,6 +61,9 @@ export class Game {
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.footstepTimer = 0;
+    this.pantTimer = 0;
+    this.refCountTimer = 0;
+    this.lastTenSecMark = 99;
 
     this.hud = new HUD({
       onOpenMenu: () => this.openMenu(),
@@ -80,7 +83,9 @@ export class Game {
       },
       onChangeQuality: (q) => this.sceneManager.setQuality(q),
       onChangeShadows: (en) => this.sceneManager.setShadowsEnabled(en),
-      onChangeTouchMode: (m) => this.mobileControls.setMode(m)
+      onChangeTouchMode: (m) => this.mobileControls.setMode(m),
+      onChangeTouchPos: (pos) => this.mobileControls.setLayoutPosition(pos),
+      onChangeTouchOpacity: (op) => this.mobileControls.setOpacity(op)
     });
 
     this.mobileControls = new MobileControls({
@@ -203,6 +208,8 @@ export class Game {
     this.opponent.reset();
     this.combatSystem.reset();
     this.opponentAI.reset();
+    this.lastTenSecMark = 99;
+    this.refCountTimer = 0;
   }
 
   startNewMatch() {
@@ -242,6 +249,7 @@ export class Game {
     this.round = roundNum;
     this.roundTimeLeft = this.roundDuration;
     this.roundIntroTimer = 1.35;
+    this.lastTenSecMark = 99;
     this.state = 'fight';
 
     if (roundNum > 1) {
@@ -384,12 +392,17 @@ export class Game {
 
     if (ev.type === 'playerHit') {
       this.audio.playPunchHit(false, false);
-    } else if (ev.type === 'critHit' || ev.type === 'counterHit') {
+    } else if (ev.type === 'critHit') {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(0.9);
+    } else if (ev.type === 'counterHit') {
+      this.audio.playPunchHit(true, true);
+      this.audio.playCrowdCheer(1.0);
+      this.hud.setStateVignette('counter', 380);
     } else if (ev.type === 'oppStun') {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(1.2);
+      this.hud.setStateVignette('stun', 900);
     } else if (ev.type === 'oppBlock' || ev.type === 'playerBlock') {
       this.audio.playBlock();
     } else if (ev.type === 'playerDamaged') {
@@ -398,6 +411,7 @@ export class Game {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(1.4);
       this.arena.triggerRopeShake(0.04, 0.45);
+      this.refCountTimer = 0.75;
     } else if (ev.type === 'oppKO' || ev.type === 'playerKO') {
       this.audio.playPunchHit(true, true);
       this.audio.playBell(3);
@@ -460,6 +474,26 @@ export class Game {
       }
     }
 
+    // Trọng tài đếm số khi đối thủ nằm sàn Knockdown
+    if (this.opponent.state === 'knockdown') {
+      this.refCountTimer -= realDt;
+      if (this.refCountTimer <= 0) {
+        this.refCountTimer = 0.75;
+        this.audio.playRefereeCount();
+      }
+    }
+
+    // Tiếng thở dốc khi thể lực xuống thấp (< 28%)
+    if (!this.boxingCtrl.isKnockedOut && this.boxingCtrl.stamina / this.boxingCtrl.maxStamina < 0.28) {
+      this.pantTimer -= realDt;
+      if (this.pantTimer <= 0) {
+        this.pantTimer = 0.65;
+        this.audio.playPanting();
+      }
+    } else {
+      this.pantTimer = 0;
+    }
+
     if (this.combatSystem.matchEnded) {
       this.koEndTimer -= realDt;
       if (this.koEndTimer <= 0) {
@@ -479,6 +513,14 @@ export class Game {
 
     if (this.roundIntroTimer <= 0) {
       this.roundTimeLeft -= realDt;
+
+      // Chuông báo còn 10 giây cuối mỗi hiệp
+      const ceilSec = Math.ceil(this.roundTimeLeft);
+      if (ceilSec <= 10 && ceilSec >= 1 && ceilSec < this.lastTenSecMark) {
+        this.lastTenSecMark = ceilSec;
+        this.audio.playTenSecondTick();
+      }
+
       if (this.roundTimeLeft <= 0) {
         this.audio.playBell(2);
         if (this.round < this.maxRounds) {

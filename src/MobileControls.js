@@ -5,7 +5,6 @@ export class MobileControls {
     this.mode = 'auto'; // 'auto' | 'show' | 'hide'
     this.fightActive = false;
 
-    // Lưu từng ngón tay theo pointerId để hỗ trợ đa chạm đồng thời chuẩn xác
     this.activePointers = new Map();
     this.blockPointers = new Set();
 
@@ -23,6 +22,17 @@ export class MobileControls {
   setMode(mode) {
     this.mode = mode;
     this.refreshVisibility();
+  }
+
+  // Đổi bố cục nút: 'default' (cụm 2 góc dưới) hoặc 'wide' (đẩy ra 2 mép trái/phải)
+  setLayoutPosition(pos) {
+    if (!this.container) return;
+    this.container.classList.toggle('wide-layout', pos === 'wide');
+  }
+
+  setOpacity(opacityValue) {
+    if (!this.container) return;
+    this.container.style.setProperty('--touch-opacity', String(opacityValue));
   }
 
   setFightActive(active) {
@@ -52,7 +62,6 @@ export class MobileControls {
   bindButtons() {
     if (!this.container) return;
 
-    // Chặn hành vi cuộn/phóng to mặc định của trình duyệt mobile
     this.container.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     this.container.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 

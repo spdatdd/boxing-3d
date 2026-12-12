@@ -13,6 +13,7 @@ export class HUD {
     this.fightHud = document.getElementById('fight-hud');
     this.floatingLayer = document.getElementById('floating-layer');
     this.screenFlash = document.getElementById('screen-flash');
+    this.stateVignette = document.getElementById('state-vignette');
     this.roundBanner = document.getElementById('round-banner');
     this.roundBannerTitle = document.getElementById('round-banner-title');
     this.roundBannerSub = document.getElementById('round-banner-sub');
@@ -47,10 +48,13 @@ export class HUD {
       setBgm: document.getElementById('set-bgm'),
       setQuality: document.getElementById('set-quality'),
       setShadows: document.getElementById('set-shadows'),
-      setTouch: document.getElementById('set-touch')
+      setTouch: document.getElementById('set-touch'),
+      setTouchPos: document.getElementById('set-touch-pos'),
+      setTouchOpacity: document.getElementById('set-touch-opacity')
     };
 
     this.flashTimeout = null;
+    this.vignetteTimeout = null;
     this.bannerTimeout = null;
     this.bindMenuEvents();
   }
@@ -124,12 +128,22 @@ export class HUD {
         this.cb.onChangeTouchMode?.(e.target.value);
       });
     }
+    if (this.els.setTouchPos) {
+      this.els.setTouchPos.addEventListener('change', (e) => {
+        this.cb.onChangeTouchPos?.(e.target.value);
+      });
+    }
+    if (this.els.setTouchOpacity) {
+      this.els.setTouchOpacity.addEventListener('change', (e) => {
+        this.cb.onChangeTouchOpacity?.(Number.parseFloat(e.target.value));
+      });
+    }
   }
 
   configureSelectMode(mode) {
     const isLadder = mode === 'ladder';
     if (this.els.selectHeading) {
-      this.els.selectHeading.textContent = isLadder ? 'ARCADE LADDER (4 TRẬN)' : 'CHỌN TRẬN ĐẤU';
+      this.els.selectHeading.textContent = isLadder ? 'ARCADE LADDER (6 TRẬN)' : 'CHỌN TRẬN ĐẤU';
     }
     if (this.els.freeOppSection) {
       this.els.freeOppSection.classList.toggle('hidden', isLadder);
@@ -160,6 +174,24 @@ export class HUD {
     if (this.fightHud) {
       const showHud = name === null || name === 'pause';
       this.fightHud.classList.toggle('hidden', !showHud);
+    }
+    if (name !== null) {
+      this.setStateVignette(null, 0);
+    }
+  }
+
+  // Viền trạng thái màn hình: 'low-hp' (duy trì khi máu thấp) | 'stun' | 'counter' (chớp ngắn)
+  setStateVignette(mode, durationMs = 420) {
+    if (!this.stateVignette) return;
+    clearTimeout(this.vignetteTimeout);
+    this.stateVignette.className = mode || '';
+
+    if (mode && durationMs > 0) {
+      this.vignetteTimeout = setTimeout(() => {
+        if (this.stateVignette && this.stateVignette.className === mode) {
+          this.stateVignette.className = '';
+        }
+      }, durationMs);
     }
   }
 
@@ -233,6 +265,15 @@ export class HUD {
       } else {
         this.els.comboBadge.classList.add('hidden');
       }
+    }
+
+    // Viền cảnh báo khi máu người chơi xuống thấp (<= 30%)
+    if (this.stateVignette && data.playerHp > 0 && pHpPct <= 30) {
+      if (this.stateVignette.className === '') {
+        this.stateVignette.className = 'low-hp';
+      }
+    } else if (this.stateVignette && this.stateVignette.className === 'low-hp') {
+      this.stateVignette.className = '';
     }
   }
 

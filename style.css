@@ -52,6 +52,37 @@ html, body {
   transition: opacity 0.16s ease-out;
 }
 
+/* Viền trạng thái màn hình: LOW HP / STUN / COUNTER */
+#state-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 7;
+  transition: opacity 0.16s ease-out, box-shadow 0.16s ease-out;
+}
+
+#state-vignette.low-hp {
+  opacity: 0.9;
+  box-shadow: inset 0 0 70px rgba(239, 35, 60, 0.78);
+  animation: pulseVignette 0.75s ease-in-out infinite;
+}
+
+#state-vignette.stun {
+  opacity: 0.85;
+  box-shadow: inset 0 0 65px rgba(155, 93, 229, 0.72);
+}
+
+#state-vignette.counter {
+  opacity: 0.9;
+  box-shadow: inset 0 0 65px rgba(0, 245, 212, 0.72);
+}
+
+@keyframes pulseVignette {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+
 #floating-layer {
   position: fixed;
   inset: 0;
@@ -277,6 +308,7 @@ html, body {
 
 /* ĐIỀU KHIỂN CẢM ỨNG MOBILE */
 #mobile-controls {
+  --touch-opacity: 0.9;
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -285,6 +317,26 @@ html, body {
   align-items: flex-end;
   padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   z-index: 14;
+}
+
+#mobile-controls.wide-layout {
+  align-items: center;
+  padding: 16px max(8px, env(safe-area-inset-right)) 16px max(8px, env(safe-area-inset-left));
+}
+
+#mobile-controls.wide-layout .left-cluster {
+  grid-template-columns: 54px;
+  gap: 10px;
+}
+
+#mobile-controls.wide-layout .right-cluster {
+  grid-template-columns: 64px;
+  gap: 8px;
+}
+
+#mobile-controls.wide-layout .touch-btn {
+  height: 52px;
+  font-size: 13px;
 }
 
 .touch-cluster {
@@ -310,7 +362,7 @@ html, body {
   justify-content: center;
   box-shadow: 0 4px 0 #111;
   touch-action: none;
-  opacity: 0.88;
+  opacity: var(--touch-opacity);
   transition: transform 0.06s ease, background 0.06s ease;
 }
 
@@ -321,12 +373,12 @@ html, body {
   margin-top: 2px;
 }
 
-.def-btn { background: rgba(76, 201, 240, 0.9); }
-.block-btn { background: rgba(6, 214, 160, 0.92); }
-.atk-btn.jab { background: rgba(255, 209, 102, 0.92); }
-.atk-btn.cross { background: rgba(255, 159, 28, 0.92); }
-.atk-btn.hook { background: rgba(247, 127, 0, 0.92); color: #fff; }
-.atk-btn.upper { background: rgba(230, 57, 70, 0.94); color: #fff; }
+.def-btn { background: rgba(76, 201, 240, 0.92); }
+.block-btn { background: rgba(6, 214, 160, 0.94); }
+.atk-btn.jab { background: rgba(255, 209, 102, 0.94); }
+.atk-btn.cross { background: rgba(255, 159, 28, 0.94); }
+.atk-btn.hook { background: rgba(247, 127, 0, 0.94); color: #fff; }
+.atk-btn.upper { background: rgba(230, 57, 70, 0.96); color: #fff; }
 
 .touch-btn.pressed {
   transform: translateY(3px) scale(0.94);
@@ -348,19 +400,19 @@ html, body {
 }
 
 .arcade-card {
-  width: min(92vw, 430px);
+  width: min(92vw, 440px);
   max-height: 92vh;
   overflow-y: auto;
   background: rgba(20, 27, 54, 0.94);
   border: 4px solid #ffd166;
   border-radius: 18px;
-  padding: 22px 20px;
+  padding: 20px 18px;
   text-align: center;
   color: #fff;
   box-shadow: 0 10px 0 #090d1c, 0 0 28px rgba(0, 0, 0, 0.65);
 }
 
-.arcade-card.wide { width: min(94vw, 540px); }
+.arcade-card.wide { width: min(94vw, 560px); }
 .select-card { background: rgba(20, 27, 54, 0.86); }
 
 .game-tag {
@@ -415,7 +467,7 @@ html, body {
 }
 
 .panel-title {
-  font-size: 26px;
+  font-size: 25px;
   font-weight: 900;
   color: #ffd166;
   text-shadow: 3px 3px 0 #111;
@@ -433,10 +485,10 @@ html, body {
 
 .arcade-btn {
   flex: 1;
-  padding: 13px 16px;
+  padding: 12px 14px;
   border: 3px solid #111;
   border-radius: 12px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 900;
   letter-spacing: 0.8px;
   cursor: pointer;
@@ -462,7 +514,7 @@ html, body {
 }
 
 .select-section {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   text-align: left;
 }
 
@@ -515,11 +567,11 @@ html, body {
 .opp-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  gap: 7px;
 }
 
 .opp-card {
-  padding: 10px;
+  padding: 8px 10px;
   border: 3px solid #111;
   border-radius: 12px;
   background: #1f2a4d;
@@ -530,12 +582,12 @@ html, body {
 
 .opp-card strong {
   display: block;
-  font-size: 14px;
+  font-size: 13px;
   color: #ffd166;
 }
 
 .opp-card small {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #cbd5e1;
 }
 
@@ -619,8 +671,8 @@ html, body {
 .settings-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 14px;
   text-align: left;
 }
 
@@ -631,23 +683,24 @@ html, body {
   background: #141b36;
   border: 2px solid #2c3e75;
   border-radius: 10px;
-  padding: 9px 12px;
+  padding: 8px 12px;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .setting-row select {
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 7px;
   border: 2px solid #111;
   font-weight: 800;
   background: #f8f9fa;
   color: #111;
+  font-size: 12px;
 }
 
 .setting-row input[type="checkbox"] {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   accent-color: #ffd166;
 }
 

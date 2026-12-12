@@ -10,3 +10,4 @@
 - [x] Arcade Ladder (6 trận liên tiếp) & lưu điểm cao localStorage
 - [x] Hitstop (dừng nhịp ngắn khi đánh mạnh/crit) & cơ chế Counter Hit
 - [x] Chiều sâu AI: Telegraph riêng từng đấu sĩ, hành vi theo mức máu (<35% HP) & 6 võ sĩ
+- [x] Đồ họa, VFX & Âm thanh: Viền trạng thái màn hình, sao choáng 3D, tiếng đếm/thở/chuông 10s & chỉnh nút cảm ứng

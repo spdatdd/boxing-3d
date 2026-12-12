@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Arcade Boxing 3D</title>
-  <link rel="stylesheet" href="./style.css?v=11" />
+  <link rel="stylesheet" href="./style.css?v=12" />
   <script type="importmap">
   {
     "imports": {
@@ -18,6 +18,8 @@
 
   <div id="error-overlay" class="hidden"></div>
   <div id="screen-flash"></div>
+  <!-- Khung viền trạng thái màn hình: LOW HP / STUN / COUNTER -->
+  <div id="state-vignette"></div>
   <div id="floating-layer"></div>
 
   <div id="round-banner" class="hidden">
@@ -228,6 +230,21 @@
             <option value="hide">Ẩn</option>
           </select>
         </label>
+        <label class="setting-row">
+          <span>Vị trí nút cảm ứng</span>
+          <select id="set-touch-pos">
+            <option value="default" selected>Mặc định</option>
+            <option value="wide">Đẩy ra góc (Tránh che găng)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Độ mờ nút cảm ứng</span>
+          <select id="set-touch-opacity">
+            <option value="0.9" selected>Rõ (90%)</option>
+            <option value="0.68">Vừa (68%)</option>
+            <option value="0.45">Nhẹ (45%)</option>
+          </select>
+        </label>
       </div>
       <div class="menu-actions">
         <button id="btn-settings-close" class="arcade-btn primary">XONG</button>
@@ -252,6 +269,6 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=11"></script>
+  <script type="module" src="./src/main.js?v=12"></script>
 </body>
 </html>
