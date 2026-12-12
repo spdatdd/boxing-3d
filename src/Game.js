@@ -10,6 +10,9 @@ import { HUD } from './HUD.js';
 import { MobileControls } from './MobileControls.js';
 import { AudioManager } from './AudioManager.js';
 
+const LADDER_LINEUP = ['ironJaw', 'flashKid', 'iceCold', 'goldenKing'];
+const STORAGE_BEST_KEY = 'arcade_boxing_3d_best_score_v1';
+
 export class Game {
   constructor(canvas) {
     this.sceneManager = new SceneManager(canvas);
@@ -38,8 +41,13 @@ export class Game {
 
     this.state = 'menu';
     this.settingsReturnState = 'menu';
+    this.mode = 'free'; // 'free' | 'ladder'
+    this.ladderIndex = 0;
+
     this.selectedGlove = 'red';
     this.selectedOpponent = 'ironJaw';
+    this.bestScore = this.loadBestScore();
+    this.isNewRecordInRun = false;
 
     this.maxRounds = 3;
     this.roundDuration = 90;
@@ -55,9 +63,10 @@ export class Game {
 
     this.hud = new HUD({
       onOpenMenu: () => this.openMenu(),
-      onOpenSelect: () => this.openSelect(),
+      onOpenSelect: (m) => this.openSelect(m || this.mode),
       onStartFight: () => this.startNewMatch(),
       onRestartFight: () => this.startNewMatch(),
+      onNextLadderOpponent: () => this.advanceLadderMatch(),
       onTogglePause: () => this.togglePause(),
       onOpenSettings: (from) => this.openSettings(from),
       onCloseSettings: () => this.closeSettings(),
@@ -79,9 +88,31 @@ export class Game {
       onDodge: (dir) => this.performPlayerDodge(dir)
     });
 
+    this.hud.setBestScore(this.bestScore);
     this.lastTime = 0;
     this.bindGlobalEvents();
     this.openMenu();
+  }
+
+  loadBestScore() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_BEST_KEY);
+      const parsed = Number.parseInt(raw || '0', 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  saveBestScore(score) {
+    if (score > this.bestScore) {
+      this.bestScore = score;
+      this.isNewRecordInRun = true;
+      this.hud.setBestScore(this.bestScore);
+      try {
+        window.localStorage.setItem(STORAGE_BEST_KEY, String(this.bestScore));
+      } catch (_) {}
+    }
   }
 
   setGlove(colorKey) {
@@ -92,8 +123,7 @@ export class Game {
   setOpponent(presetKey) {
     this.selectedOpponent = presetKey;
     this.opponent.applyPreset(presetKey);
-    const profile = this.opponentAI.getProfile();
-    this.combatSystem.oppMaxHealth = profile.maxHealth;
+    this.combatSystem.oppMaxHealth = this.opponentAI.getProfile().maxHealth;
   }
 
   triggerSlowMo(duration = 1.2, scale = 0.28) {
@@ -106,16 +136,19 @@ export class Game {
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.audio.stopBGM();
-    this.resetFightEntities();
+    this.resetSingleFightState(this.mode === 'ladder' ? LADDER_LINEUP[0] : this.selectedOpponent);
     this.opponentAI.setEnabled(false);
     this.mobileControls.setFightActive(false);
     this.hud.showScreen('menu');
   }
 
-  openSelect() {
+  openSelect(mode) {
+    this.mode = mode;
     this.state = 'select';
     this.audio.stopBGM();
-    this.resetFightEntities();
+    this.hud.configureSelectMode(mode);
+    const previewOpp = mode === 'ladder' ? LADDER_LINEUP[0] : this.selectedOpponent;
+    this.resetSingleFightState(previewOpp);
     this.opponentAI.setEnabled(false);
     this.mobileControls.setFightActive(false);
     this.hud.showScreen('select');
@@ -154,9 +187,9 @@ export class Game {
     }
   }
 
-  resetFightEntities() {
+  resetSingleFightState(oppKey) {
     this.playerArms.setGloveColor(this.selectedGlove);
-    this.opponent.applyPreset(this.selectedOpponent);
+    this.opponent.applyPreset(oppKey);
     this.combatSystem.oppMaxHealth = this.opponentAI.getProfile().maxHealth;
     this.boxingCtrl.reset();
     this.opponent.reset();
@@ -166,12 +199,33 @@ export class Game {
 
   startNewMatch() {
     this.audio.unlock();
-    this.round = 1;
+    this.ladderIndex = 0;
     this.maxCombo = 0;
+    this.koEndTimer = 0;
+    this.isNewRecordInRun = false;
+    this.timeScale = 1;
+    this.slowMoTimer = 0;
+
+    const firstOpp = this.mode === 'ladder' ? LADDER_LINEUP[0] : this.selectedOpponent;
+    this.resetSingleFightState(firstOpp);
+    this.beginRound(1);
+  }
+
+  advanceLadderMatch() {
+    if (this.mode !== 'ladder') return;
+    if (this.ladderIndex + 1 >= LADDER_LINEUP.length) return;
+
+    this.audio.unlock();
+    this.ladderIndex++;
+    const savedScore = this.boxingCtrl.score;
     this.koEndTimer = 0;
     this.timeScale = 1;
     this.slowMoTimer = 0;
-    this.resetFightEntities();
+
+    const nextOpp = LADDER_LINEUP[this.ladderIndex];
+    this.resetSingleFightState(nextOpp);
+    // Giữ điểm tích lũy xuyên suốt chuỗi 4 trận Ladder
+    this.boxingCtrl.score = savedScore;
     this.beginRound(1);
   }
 
@@ -193,7 +247,11 @@ export class Game {
     this.opponentAI.setEnabled(false);
     this.hud.showScreen(null);
     this.mobileControls.setFightActive(true);
-    this.hud.showRoundBanner('HIỆP ' + roundNum, 'FIGHT!', 1350);
+
+    const prefix = this.mode === 'ladder'
+      ? 'TRẬN ' + (this.ladderIndex + 1) + '/' + LADDER_LINEUP.length + ' • '
+      : '';
+    this.hud.showRoundBanner(prefix + 'HIỆP ' + roundNum, 'FIGHT!', 1350);
     this.audio.playBell(1);
     this.audio.startBGM();
     this.syncHud();
@@ -206,11 +264,30 @@ export class Game {
     this.audio.stopBGM();
     this.opponentAI.setEnabled(false);
     this.mobileControls.setFightActive(false);
-    if (isVictory) this.audio.playCrowdCheer(1.6);
-    this.hud.showResult(isVictory, reasonTitle, {
+
+    if (isVictory) {
+      this.boxingCtrl.score += this.mode === 'ladder' ? 500 : 250;
+      this.audio.playCrowdCheer(1.6);
+    }
+
+    this.saveBestScore(this.boxingCtrl.score);
+
+    const isLadderMidWin =
+      this.mode === 'ladder' &&
+      isVictory &&
+      this.ladderIndex < LADDER_LINEUP.length - 1;
+
+    const finalTitle =
+      this.mode === 'ladder' && isVictory && !isLadderMidWin
+        ? 'VÔ ĐỊCH LADDER!'
+        : reasonTitle;
+
+    this.hud.showResult(isVictory, finalTitle, {
       score: this.boxingCtrl.score,
       maxCombo: this.maxCombo,
-      round: this.round
+      bestScore: this.bestScore,
+      isNewRecord: this.isNewRecordInRun,
+      canAdvanceLadder: isLadderMidWin
     });
   }
 
@@ -289,6 +366,8 @@ export class Game {
       this.maxCombo = this.boxingCtrl.comboCount;
     }
 
+    this.saveBestScore(this.boxingCtrl.score);
+
     if (ev.type === 'playerHit') {
       this.audio.playPunchHit(false, false);
     } else if (ev.type === 'critHit') {
@@ -346,7 +425,11 @@ export class Game {
       maxRounds: this.maxRounds,
       timeLeft: this.roundTimeLeft,
       score: this.boxingCtrl.score,
-      combo: this.boxingCtrl.comboCount
+      bestScore: this.bestScore,
+      combo: this.boxingCtrl.comboCount,
+      isLadder: this.mode === 'ladder',
+      ladderIndex: this.ladderIndex + 1,
+      ladderTotal: LADDER_LINEUP.length
     });
   }
 

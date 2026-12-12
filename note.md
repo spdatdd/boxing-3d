@@ -7,4 +7,4 @@
 - [x] Giai đoạn 5: OpponentAI.js (11 trạng thái AI, di chuyển võ đài, combo, phòng thủ/né, phản công, Knockdown/Get Up/KO)
 - [x] Giai đoạn 6: HUD.js (7 màn hình Menu + đồng hồ/hiệp/điểm/combo) + MobileControls.js (đa chạm tối ưu mobile)
 - [x] Giai đoạn 7: AudioManager.js (Web Audio arcade) + Slow-Motion K.O. + Cài đặt SFX/BGM
-- [x] Tinh chỉnh hậu MVP: Vệt đấm (Punch Trail), rung dây võ đài khi Knockdown/K.O. và cân bằng 4 đối thủ AI
+- [x] Chế độ Arcade Ladder (4 trận liên tiếp) & lưu điểm cao localStorage

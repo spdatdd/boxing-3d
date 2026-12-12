@@ -18,6 +18,12 @@ export class HUD {
     this.roundBannerSub = document.getElementById('round-banner-sub');
 
     this.els = {
+      menuBest: document.getElementById('menu-best-score'),
+      hudBest: document.getElementById('hud-best'),
+      hudLadder: document.getElementById('hud-ladder'),
+      selectHeading: document.getElementById('select-heading'),
+      freeOppSection: document.getElementById('free-opp-section'),
+      ladderPreviewSection: document.getElementById('ladder-preview-section'),
       pHpFill: document.getElementById('p-hp-fill'),
       pHpVal: document.getElementById('p-hp-val'),
       pStFill: document.getElementById('p-st-fill'),
@@ -30,11 +36,13 @@ export class HUD {
       score: document.getElementById('hud-score'),
       comboBadge: document.getElementById('combo-badge'),
       comboCount: document.getElementById('combo-count'),
+      newRecordPill: document.getElementById('new-record-pill'),
+      btnResultNext: document.getElementById('btn-result-next'),
       resBadge: document.getElementById('result-badge'),
       resTitle: document.getElementById('result-title'),
       resScore: document.getElementById('res-score'),
       resCombo: document.getElementById('res-combo'),
-      resRound: document.getElementById('res-round'),
+      resBest: document.getElementById('res-best'),
       setSfx: document.getElementById('set-sfx'),
       setBgm: document.getElementById('set-bgm'),
       setQuality: document.getElementById('set-quality'),
@@ -53,7 +61,8 @@ export class HUD {
   }
 
   bindMenuEvents() {
-    this.bindClick('btn-menu-play', () => this.cb.onOpenSelect?.());
+    this.bindClick('btn-menu-ladder', () => this.cb.onOpenSelect?.('ladder'));
+    this.bindClick('btn-menu-play', () => this.cb.onOpenSelect?.('free'));
     this.bindClick('btn-menu-settings', () => this.cb.onOpenSettings?.('menu'));
 
     this.bindClick('btn-select-back', () => this.cb.onOpenMenu?.());
@@ -65,6 +74,7 @@ export class HUD {
     this.bindClick('btn-pause-settings', () => this.cb.onOpenSettings?.('pause'));
     this.bindClick('btn-pause-menu', () => this.cb.onOpenMenu?.());
 
+    this.bindClick('btn-result-next', () => this.cb.onNextLadderOpponent?.());
     this.bindClick('btn-result-rematch', () => this.cb.onRestartFight?.());
     this.bindClick('btn-result-select', () => this.cb.onOpenSelect?.());
     this.bindClick('btn-result-menu', () => this.cb.onOpenMenu?.());
@@ -116,6 +126,26 @@ export class HUD {
     }
   }
 
+  configureSelectMode(mode) {
+    const isLadder = mode === 'ladder';
+    if (this.els.selectHeading) {
+      this.els.selectHeading.textContent = isLadder ? 'ARCADE LADDER (4 TRẬN)' : 'CHỌN TRẬN ĐẤU';
+    }
+    if (this.els.freeOppSection) {
+      this.els.freeOppSection.classList.toggle('hidden', isLadder);
+    }
+    if (this.els.ladderPreviewSection) {
+      this.els.ladderPreviewSection.classList.toggle('hidden', !isLadder);
+    }
+  }
+
+  setBestScore(best) {
+    const text = String(best || 0);
+    if (this.els.menuBest) this.els.menuBest.textContent = text;
+    if (this.els.hudBest) this.els.hudBest.textContent = text;
+    if (this.els.resBest) this.els.resBest.textContent = text;
+  }
+
   hideAllScreens() {
     Object.values(this.screens).forEach((s) => {
       if (s) s.classList.add('hidden');
@@ -142,7 +172,13 @@ export class HUD {
     if (this.els.resTitle) this.els.resTitle.textContent = reasonTitle;
     if (this.els.resScore) this.els.resScore.textContent = String(stats.score || 0);
     if (this.els.resCombo) this.els.resCombo.textContent = 'x' + String(stats.maxCombo || 0);
-    if (this.els.resRound) this.els.resRound.textContent = String(stats.round || 1);
+    if (this.els.resBest) this.els.resBest.textContent = String(stats.bestScore || 0);
+    if (this.els.newRecordPill) {
+      this.els.newRecordPill.classList.toggle('hidden', !stats.isNewRecord);
+    }
+    if (this.els.btnResultNext) {
+      this.els.btnResultNext.classList.toggle('hidden', !stats.canAdvanceLadder);
+    }
   }
 
   showRoundBanner(title, subtitle, durationMs = 1350) {
@@ -181,6 +217,14 @@ export class HUD {
     if (this.els.round) this.els.round.textContent = 'HIỆP ' + data.round + '/' + data.maxRounds;
     if (this.els.timer) this.els.timer.textContent = this.formatTime(data.timeLeft);
     if (this.els.score) this.els.score.textContent = String(data.score);
+    if (this.els.hudBest) this.els.hudBest.textContent = String(data.bestScore || 0);
+
+    if (this.els.hudLadder) {
+      this.els.hudLadder.classList.toggle('hidden', !data.isLadder);
+      if (data.isLadder) {
+        this.els.hudLadder.textContent = 'LADDER ' + data.ladderIndex + '/' + data.ladderTotal;
+      }
+    }
 
     if (this.els.comboBadge && this.els.comboCount) {
       if (data.combo >= 2) {

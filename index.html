@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Arcade Boxing 3D</title>
-  <link rel="stylesheet" href="./style.css?v=7" />
+  <link rel="stylesheet" href="./style.css?v=9" />
   <script type="importmap">
   {
     "imports": {
@@ -35,18 +35,22 @@
         </div>
         <div class="bar-track"><div id="p-hp-fill" class="bar-fill hp-player"></div></div>
         <div class="bar-track thin"><div id="p-st-fill" class="bar-fill st-player"></div></div>
-        <div class="score-line">ĐIỂM: <span id="hud-score">0</span></div>
+        <div class="score-line">
+          <span>ĐIỂM: <b id="hud-score">0</b></span>
+          <span class="best-tag">KỶ LỤC: <b id="hud-best">0</b></span>
+        </div>
       </div>
 
       <div class="hud-center">
         <div class="round-pill" id="hud-round">HIỆP 1/3</div>
         <div class="timer-box" id="hud-timer">01:30</div>
+        <div class="ladder-pill hidden" id="hud-ladder">LADDER 1/4</div>
         <button id="btn-pause" class="icon-btn" aria-label="Tạm dừng">❚❚</button>
       </div>
 
       <div class="fighter-hud right">
         <div class="bar-label">
-          <span id="o-hp-val">120</span>
+          <span id="o-hp-val">115</span>
           <span id="o-name">IRON JAW</span>
         </div>
         <div class="bar-track"><div id="o-hp-fill" class="bar-fill hp-opp"></div></div>
@@ -82,8 +86,10 @@
       <div class="game-tag">FIRST-PERSON 3D</div>
       <h1 class="game-title">ARCADE<br /><span>BOXING</span></h1>
       <p class="menu-subtitle">ĐẤU ĐÀI CEL-SHADING • MOBILE &amp; DESKTOP</p>
+      <div class="highscore-banner">ĐIỂM CAO NHẤT: <span id="menu-best-score">0</span></div>
       <div class="menu-actions">
-        <button id="btn-menu-play" class="arcade-btn primary">VÀO ĐẤU</button>
+        <button id="btn-menu-ladder" class="arcade-btn warn">ARCADE LADDER (4 TRẬN)</button>
+        <button id="btn-menu-play" class="arcade-btn primary">ĐẤU TỰ DO</button>
         <button id="btn-menu-settings" class="arcade-btn secondary">CÀI ĐẶT</button>
       </div>
       <div class="controls-hint">
@@ -95,7 +101,7 @@
   <!-- 4. CHỌN ĐỐI THỦ & MÀU GĂNG -->
   <div id="screen-select" class="menu-overlay hidden">
     <div class="arcade-card wide select-card">
-      <h2 class="panel-title">CHỌN TRẬN ĐẤU</h2>
+      <h2 id="select-heading" class="panel-title">CHỌN TRẬN ĐẤU</h2>
 
       <div class="select-section">
         <div class="section-label">MÀU GĂNG CỦA BẠN</div>
@@ -107,25 +113,35 @@
         </div>
       </div>
 
-      <div class="select-section">
+      <div id="free-opp-section" class="select-section">
         <div class="section-label">ĐỐI THỦ AI</div>
         <div id="opponent-picker" class="opp-grid">
           <button class="opp-card active" data-opp="ironJaw">
             <strong>IRON JAW</strong>
-            <small>Cân bằng • Thủ chắc</small>
+            <small>115 HP • Thủ chắc</small>
           </button>
           <button class="opp-card" data-opp="flashKid">
             <strong>FLASH KID</strong>
-            <small>Tốc độ cao • Né nhanh</small>
+            <small>105 HP • Né nhanh</small>
           </button>
           <button class="opp-card" data-opp="iceCold">
             <strong>ICE COLD</strong>
-            <small>Phản công gắt</small>
+            <small>125 HP • Phản công gắt</small>
           </button>
           <button class="opp-card" data-opp="goldenKing">
             <strong>GOLDEN KING</strong>
-            <small>Boss • Combo nặng</small>
+            <small>145 HP • Boss combo</small>
           </button>
+        </div>
+      </div>
+
+      <div id="ladder-preview-section" class="select-section hidden">
+        <div class="section-label">LỘ TRÌNH 4 VÕ SĨ LIÊN TIẾP</div>
+        <div class="ladder-steps">
+          <span class="step-chip">1. IRON JAW</span>
+          <span class="step-chip">2. FLASH KID</span>
+          <span class="step-chip">3. ICE COLD</span>
+          <span class="step-chip boss">4. GOLDEN KING</span>
         </div>
       </div>
 
@@ -154,14 +170,16 @@
     <div class="arcade-card">
       <div id="result-badge" class="result-badge victory">CHIẾN THẮNG!</div>
       <h2 id="result-title" class="panel-title">K.O. ĐỐI THỦ</h2>
+      <div id="new-record-pill" class="record-pill hidden">KỶ LỤC MỚI!</div>
       <div class="result-stats">
         <div><span>ĐIỂM SỐ</span><strong id="res-score">0</strong></div>
         <div><span>COMBO MAX</span><strong id="res-combo">x0</strong></div>
-        <div><span>HIỆP KẾT THÚC</span><strong id="res-round">1</strong></div>
+        <div><span>KỶ LỤC</span><strong id="res-best">0</strong></div>
       </div>
       <div class="menu-actions">
-        <button id="btn-result-rematch" class="arcade-btn primary">ĐẤU LẠI</button>
-        <button id="btn-result-select" class="arcade-btn warn">ĐỔI ĐỐI THỦ</button>
+        <button id="btn-result-next" class="arcade-btn primary hidden">ĐỐI THỦ TIẾP THEO</button>
+        <button id="btn-result-rematch" class="arcade-btn warn">ĐẤU LẠI</button>
+        <button id="btn-result-select" class="arcade-btn secondary">ĐỔI ĐỐI THỦ</button>
         <button id="btn-result-menu" class="arcade-btn secondary">MENU CHÍNH</button>
       </div>
     </div>
@@ -224,6 +242,6 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=7"></script>
+  <script type="module" src="./src/main.js?v=9"></script>
 </body>
 </html>
