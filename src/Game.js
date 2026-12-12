@@ -41,7 +41,7 @@ export class Game {
 
     this.state = 'menu';
     this.settingsReturnState = 'menu';
-    this.mode = 'free'; // 'free' | 'ladder'
+    this.mode = 'free';
     this.ladderIndex = 0;
 
     this.selectedGlove = 'red';
@@ -57,6 +57,8 @@ export class Game {
     this.koEndTimer = 0;
     this.maxCombo = 0;
 
+    // Hitstop (dừng nhịp ngắn) & Slow-Motion khi K.O.
+    this.hitstopTimer = 0;
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.footstepTimer = 0;
@@ -126,6 +128,12 @@ export class Game {
     this.combatSystem.oppMaxHealth = this.opponentAI.getProfile().maxHealth;
   }
 
+  triggerHitstop(duration = 0.045) {
+    if (duration > this.hitstopTimer) {
+      this.hitstopTimer = duration;
+    }
+  }
+
   triggerSlowMo(duration = 1.2, scale = 0.28) {
     this.slowMoTimer = duration;
     this.timeScale = scale;
@@ -133,6 +141,7 @@ export class Game {
 
   openMenu() {
     this.state = 'menu';
+    this.hitstopTimer = 0;
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.audio.stopBGM();
@@ -202,6 +211,7 @@ export class Game {
     this.ladderIndex = 0;
     this.maxCombo = 0;
     this.koEndTimer = 0;
+    this.hitstopTimer = 0;
     this.isNewRecordInRun = false;
     this.timeScale = 1;
     this.slowMoTimer = 0;
@@ -219,12 +229,12 @@ export class Game {
     this.ladderIndex++;
     const savedScore = this.boxingCtrl.score;
     this.koEndTimer = 0;
+    this.hitstopTimer = 0;
     this.timeScale = 1;
     this.slowMoTimer = 0;
 
     const nextOpp = LADDER_LINEUP[this.ladderIndex];
     this.resetSingleFightState(nextOpp);
-    // Giữ điểm tích lũy xuyên suốt chuỗi 4 trận Ladder
     this.boxingCtrl.score = savedScore;
     this.beginRound(1);
   }
@@ -259,6 +269,7 @@ export class Game {
 
   finishMatch(isVictory, reasonTitle) {
     this.state = 'result';
+    this.hitstopTimer = 0;
     this.timeScale = 1;
     this.slowMoTimer = 0;
     this.audio.stopBGM();
@@ -368,9 +379,13 @@ export class Game {
 
     this.saveBestScore(this.boxingCtrl.score);
 
+    if (ev.hitstop && ev.hitstop > 0) {
+      this.triggerHitstop(ev.hitstop);
+    }
+
     if (ev.type === 'playerHit') {
       this.audio.playPunchHit(false, false);
-    } else if (ev.type === 'critHit') {
+    } else if (ev.type === 'critHit' || ev.type === 'counterHit') {
       this.audio.playPunchHit(true, true);
       this.audio.playCrowdCheer(0.9);
     } else if (ev.type === 'oppStun') {
@@ -394,10 +409,15 @@ export class Game {
     }
 
     let cls = '';
-    if (ev.type === 'critHit' || ev.type === 'oppStun' || ev.type === 'aiCounter') cls = 'crit';
-    else if (ev.type === 'oppBlock' || ev.type === 'playerBlock') cls = 'block';
-    else if (ev.type === 'perfectDodge' || ev.type === 'oppDodge' || ev.type === 'aiGetUp') cls = 'dodge';
-    else if (ev.type === 'oppKO' || ev.type === 'oppKnockdown' || ev.type === 'playerKO') cls = 'ko';
+    if (ev.type === 'critHit' || ev.type === 'counterHit' || ev.type === 'oppStun' || ev.type === 'aiCounter') {
+      cls = 'crit';
+    } else if (ev.type === 'oppBlock' || ev.type === 'playerBlock') {
+      cls = 'block';
+    } else if (ev.type === 'perfectDodge' || ev.type === 'oppDodge' || ev.type === 'aiGetUp') {
+      cls = 'dodge';
+    } else if (ev.type === 'oppKO' || ev.type === 'oppKnockdown' || ev.type === 'playerKO') {
+      cls = 'ko';
+    }
 
     if (ev.label) this.hud.spawnFloatingText(ev.label, cls);
 
@@ -405,7 +425,7 @@ export class Game {
       this.hud.flashScreen('rgba(230, 57, 70, 0.45)');
     } else if (ev.type === 'perfectDodge') {
       this.hud.flashScreen('rgba(6, 214, 160, 0.24)');
-    } else if (ev.type === 'oppKO') {
+    } else if (ev.type === 'counterHit' || ev.type === 'oppKO') {
       this.hud.flashScreen('rgba(255, 209, 102, 0.35)');
     }
   }
@@ -486,25 +506,36 @@ export class Game {
           this.slowMoTimer = Math.max(0, this.slowMoTimer - realDt);
           if (this.slowMoTimer <= 0) this.timeScale = 1;
         }
-        const dt = realDt * this.timeScale;
 
-        this.arena.update(dt);
-
-        if (this.state === 'fight') {
-          this.boxingCtrl.update(dt);
-          this.opponentAI.update(dt);
-          this.opponent.update(dt);
-          this.cameraCtrl.setLookTarget(this.opponent.root.position.x, this.opponent.root.position.z);
-          this.cameraCtrl.update(dt);
-          this.playerArms.update(dt);
-          this.combatSystem.update(dt);
-          this.updateFight(realDt);
-          this.syncHud();
+        // Hitstop giữ nguyên diễn hoạt trong vài chục ms nhưng vẫn rung camera & cập nhật đồng hồ hiệp
+        if (this.hitstopTimer > 0) {
+          this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
+          this.cameraCtrl.update(realDt);
+          this.combatSystem.updateVfx(realDt);
+          if (this.state === 'fight') {
+            this.updateFight(realDt);
+            this.syncHud();
+          }
         } else {
-          this.opponent.update(dt);
-          this.cameraCtrl.setLookTarget(0, 0.34);
-          this.cameraCtrl.update(dt);
-          this.playerArms.update(dt);
+          const dt = realDt * this.timeScale;
+          this.arena.update(dt);
+
+          if (this.state === 'fight') {
+            this.boxingCtrl.update(dt);
+            this.opponentAI.update(dt);
+            this.opponent.update(dt);
+            this.cameraCtrl.setLookTarget(this.opponent.root.position.x, this.opponent.root.position.z);
+            this.cameraCtrl.update(dt);
+            this.playerArms.update(dt);
+            this.combatSystem.update(dt);
+            this.updateFight(realDt);
+            this.syncHud();
+          } else {
+            this.opponent.update(dt);
+            this.cameraCtrl.setLookTarget(0, 0.34);
+            this.cameraCtrl.update(dt);
+            this.playerArms.update(dt);
+          }
         }
       }
 

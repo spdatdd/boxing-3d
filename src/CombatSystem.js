@@ -129,6 +129,25 @@ export class CombatSystem {
     }
   }
 
+  // Kiểm tra đối thủ đang sơ hở để đánh Counter Hit (sau Perfect Dodge hoặc cuối pha ra đòn)
+  isOpponentVulnerableToCounter() {
+    if (this.boxingCtrl.counterWindow > 0) return true;
+    if (this.opponent.state === 'attack' && this.opponent.attackData) {
+      return this.opponent.attackData.progress >= 0.58;
+    }
+    return false;
+  }
+
+  // Tính thời lượng Hitstop (giây) cho đòn đánh
+  computeHitstopDuration(strikeType, isCrit, isCounter, isKO) {
+    if (isKO) return 0.085;
+    const isHeavy = strikeType === 'hook' || strikeType === 'uppercut';
+    if (isCounter) return 0.065;
+    if (isCrit) return 0.055;
+    if (isHeavy) return 0.04;
+    return 0;
+  }
+
   checkPlayerHitsOpponent() {
     const st = this.opponent.state;
     if (st === 'knockdown' || st === 'getUp' || st === 'ko') return;
@@ -164,7 +183,11 @@ export class CombatSystem {
 
         if (breaksGuard) {
           const dmg = Math.round(cfg.damage * cfg.guardPenetration * zoneMult);
-          this.applyDamageToOpponent(dmg, strike, contactPos, false, true);
+          this.applyDamageToOpponent(dmg, strike, contactPos, {
+            isCrit: false,
+            isCounter: false,
+            guardBreak: true
+          });
         } else {
           const chip = Math.max(2, Math.round(cfg.damage * 0.22));
           this.oppHealth = Math.max(1, this.oppHealth - chip);
@@ -176,38 +199,60 @@ export class CombatSystem {
         continue;
       }
 
-      const isCounter = this.boxingCtrl.counterWindow > 0;
+      const isCounter = this.isOpponentVulnerableToCounter();
       const isCrit = isCounter || this.opponent.state === 'stun' || Math.random() < cfg.critChance;
       const comboMult = this.boxingCtrl.getComboMultiplier();
-      const critMult = isCrit ? 1.5 : 1.0;
-      const finalDamage = Math.round(cfg.damage * zoneMult * comboMult * critMult);
+      const counterMult = isCounter ? 1.35 : 1.0;
+      const critMult = isCrit ? 1.45 : 1.0;
+      const finalDamage = Math.round(cfg.damage * zoneMult * comboMult * counterMult * critMult);
 
-      this.applyDamageToOpponent(finalDamage, strike, contactPos, isCrit, false);
+      this.applyDamageToOpponent(finalDamage, strike, contactPos, {
+        isCrit,
+        isCounter,
+        guardBreak: false
+      });
     }
   }
 
-  applyDamageToOpponent(damage, strike, contactPos, isCrit, guardBreak) {
+  applyDamageToOpponent(damage, strike, contactPos, flags) {
+    const { isCrit, isCounter, guardBreak } = flags;
     const cfg = PUNCH_CONFIG[strike.type];
-    this.oppHealth = Math.max(0, this.oppHealth - damage);
-    this.oppStun = Math.min(this.oppMaxStun, this.oppStun + cfg.stunPower * (isCrit ? 1.35 : 1));
-    this.boxingCtrl.registerPlayerHit(damage, isCrit);
 
-    const sparkColor = isCrit ? 0xff4d6d : guardBreak ? 0xff9f1c : 0xffd166;
-    this.spawnImpactVfx(contactPos, sparkColor, isCrit ? 14 : 9);
-    this.cameraCtrl.triggerShake(cfg.shake * (isCrit ? 1.35 : 1), isCrit ? 0.16 : 0.11);
+    this.oppHealth = Math.max(0, this.oppHealth - damage);
+    const stunGain = cfg.stunPower * (isCounter ? 1.5 : isCrit ? 1.3 : 1);
+    this.oppStun = Math.min(this.oppMaxStun, this.oppStun + stunGain);
+    this.boxingCtrl.registerPlayerHit(damage, isCrit || isCounter);
+
+    const sparkColor = isCounter ? 0x00f5d4 : isCrit ? 0xff4d6d : guardBreak ? 0xff9f1c : 0xffd166;
+    this.spawnImpactVfx(contactPos, sparkColor, isCounter || isCrit ? 15 : 9);
+    this.cameraCtrl.triggerShake(
+      cfg.shake * (isCounter || isCrit ? 1.4 : 1),
+      isCounter || isCrit ? 0.16 : 0.11
+    );
 
     const hitSide = strike.side === 'left' ? -1 : 1;
 
     if (this.oppHealth <= 0) {
+      const hitstop = this.computeHitstopDuration(strike.type, isCrit, isCounter, true);
       if (this.oppKnockdowns < this.maxOppKnockdowns) {
         this.oppKnockdowns++;
         this.opponent.triggerKnockdown(false);
-        this.onCombatEvent?.({ type: 'oppKnockdown', damage, label: 'KNOCKDOWN!' });
+        this.onCombatEvent?.({
+          type: 'oppKnockdown',
+          damage,
+          hitstop,
+          label: 'KNOCKDOWN!'
+        });
       } else {
         this.matchEnded = true;
         this.winner = 'player';
         this.opponent.triggerKnockdown(true);
-        this.onCombatEvent?.({ type: 'oppKO', damage, label: 'K.O.!!' });
+        this.onCombatEvent?.({
+          type: 'oppKO',
+          damage,
+          hitstop,
+          label: 'K.O.!!'
+        });
       }
       return;
     }
@@ -215,16 +260,31 @@ export class CombatSystem {
     if (this.oppStun >= this.oppMaxStun && this.opponent.state !== 'stun') {
       this.oppStun = 0;
       this.opponent.triggerStun(2.2);
-      this.onCombatEvent?.({ type: 'oppStun', damage, label: 'CHOÁNG! -' + damage });
+      const hitstop = this.computeHitstopDuration(strike.type, true, isCounter, false);
+      this.onCombatEvent?.({
+        type: 'oppStun',
+        damage,
+        hitstop,
+        label: 'CHOÁNG! -' + damage
+      });
       return;
     }
 
     this.opponent.triggerHit(hitSide);
-    const prefix = guardBreak ? 'XUYÊN THỦ! ' : isCrit ? 'CRIT! ' : '';
+    const hitstop = this.computeHitstopDuration(strike.type, isCrit, isCounter, false);
+    const prefix = isCounter
+      ? 'COUNTER! '
+      : guardBreak
+        ? 'XUYÊN THỦ! '
+        : isCrit
+          ? 'CRIT! '
+          : '';
+
     this.onCombatEvent?.({
-      type: isCrit ? 'critHit' : 'playerHit',
+      type: isCounter ? 'counterHit' : isCrit ? 'critHit' : 'playerHit',
       damage,
       combo: this.boxingCtrl.comboCount,
+      hitstop,
       label: prefix + '-' + damage
     });
   }
@@ -261,12 +321,27 @@ export class CombatSystem {
     if (this.boxingCtrl.isKnockedOut) {
       this.matchEnded = true;
       this.winner = 'opponent';
-      this.onCombatEvent?.({ type: 'playerKO', damage: taken, label: 'BẠN ĐÃ GỤC!' });
+      this.onCombatEvent?.({
+        type: 'playerKO',
+        damage: taken,
+        hitstop: 0.075,
+        label: 'BẠN ĐÃ GỤC!'
+      });
     } else if (blocked) {
       this.spawnImpactVfx(attack.glovePos, 0x8ecae6, 5);
-      this.onCombatEvent?.({ type: 'playerBlock', damage: taken, label: 'ĐỠ ĐƯỢC -' + taken });
+      this.onCombatEvent?.({
+        type: 'playerBlock',
+        damage: taken,
+        hitstop: 0.025,
+        label: 'ĐỠ ĐƯỢC -' + taken
+      });
     } else {
-      this.onCombatEvent?.({ type: 'playerDamaged', damage: taken, label: '-' + taken });
+      this.onCombatEvent?.({
+        type: 'playerDamaged',
+        damage: taken,
+        hitstop: 0.045,
+        label: '-' + taken
+      });
     }
   }
 
