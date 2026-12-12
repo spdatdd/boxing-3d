@@ -31,3 +31,6 @@ desktop.ini
 
 # Local configuration
 *.local
+
+# build apk notebook
+boxing_3d_apk_builder.ipynb
