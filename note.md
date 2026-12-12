@@ -2,10 +2,11 @@
 - Stack: HTML5, CSS3, JS ES Modules, Three.js (Toon + Outline), Web Audio API
 - [x] Giai đoạn 1: Camera FPS + PlayerArms + AnimationController (Jab, Cross, Hook, Uppercut, Block, Dodge, Hit, KO)
 - [x] Giai đoạn 2: Arena.js (Võ đài 3D + dây đài + đèn sân khấu + khán giả InstancedMesh)
-- [x] Giai đoạn 3: Opponent.js (Võ sĩ 3D Cel-Shaded, 4 ngoại hình, animation chiến đấu & hurtbox)
+- [x] Giai đoạn 3: Opponent.js (Võ sĩ 3D Cel-Shaded, 6 ngoại hình, telegraph riêng & hurtbox)
 - [x] Giai đoạn 4: BoxingController.js + CombatSystem.js (Hit detection 3D thật, Health/Stamina, Combo, Crit, Guard Break, Hit Sparks)
-- [x] Giai đoạn 5: OpponentAI.js (11 trạng thái AI, di chuyển võ đài, combo, phòng thủ/né, phản công, Knockdown/Get Up/KO)
+- [x] Giai đoạn 5: OpponentAI.js (11 trạng thái AI, telegraph riêng, hành vi theo mức máu, 6 đấu sĩ)
 - [x] Giai đoạn 6: HUD.js (7 màn hình Menu + đồng hồ/hiệp/điểm/combo) + MobileControls.js (đa chạm tối ưu mobile)
 - [x] Giai đoạn 7: AudioManager.js (Web Audio arcade) + Slow-Motion K.O. + Cài đặt SFX/BGM
-- [x] Arcade Ladder (4 trận liên tiếp) & lưu điểm cao localStorage
+- [x] Arcade Ladder (6 trận liên tiếp) & lưu điểm cao localStorage
 - [x] Hitstop (dừng nhịp ngắn khi đánh mạnh/crit) & cơ chế Counter Hit
+- [x] Chiều sâu AI: Telegraph riêng từng đấu sĩ, hành vi theo mức máu (<35% HP) & 6 võ sĩ

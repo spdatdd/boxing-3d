@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+// 6 đấu sĩ với ngoại hình, tỷ lệ và nhịp telegraph riêng biệt
 export const OPPONENT_PRESETS = {
   ironJaw: {
     name: 'IRON JAW',
@@ -10,7 +11,8 @@ export const OPPONENT_PRESETS = {
     shoe: 0xd90429,
     hair: 0x1b1b1e,
     headStyle: 'headband',
-    scale: 1.04
+    scale: 1.04,
+    windupRatio: 0.42
   },
   flashKid: {
     name: 'FLASH KID',
@@ -21,7 +23,8 @@ export const OPPONENT_PRESETS = {
     shoe: 0x111111,
     hair: 0xff595e,
     headStyle: 'mohawk',
-    scale: 0.96
+    scale: 0.96,
+    windupRatio: 0.35
   },
   iceCold: {
     name: 'ICE COLD',
@@ -32,7 +35,8 @@ export const OPPONENT_PRESETS = {
     shoe: 0x1d70ff,
     hair: 0x141414,
     headStyle: 'spiky',
-    scale: 1.0
+    scale: 1.0,
+    windupRatio: 0.4
   },
   goldenKing: {
     name: 'GOLDEN KING',
@@ -43,7 +47,32 @@ export const OPPONENT_PRESETS = {
     shoe: 0xffbe0b,
     hair: 0x240046,
     headStyle: 'headband',
-    scale: 1.08
+    scale: 1.08,
+    windupRatio: 0.44
+  },
+  viperFang: {
+    name: 'VIPER FANG',
+    skin: 0xe6b89c,
+    shorts: 0x2b9348,
+    trim: 0xeeef20,
+    glove: 0x55a630,
+    shoe: 0x111111,
+    hair: 0x007f5f,
+    headStyle: 'mohawk',
+    scale: 0.98,
+    windupRatio: 0.37
+  },
+  titanRex: {
+    name: 'TITAN REX',
+    skin: 0xb5764a,
+    shorts: 0xff6b00,
+    trim: 0xffffff,
+    glove: 0xd90429,
+    shoe: 0x222222,
+    hair: 0x370617,
+    headStyle: 'spiky',
+    scale: 1.13,
+    windupRatio: 0.49
   }
 };
 
@@ -61,6 +90,7 @@ export class Opponent {
     this.hitSide = 1;
     this.hitFlashTimer = 0;
     this.attackData = null;
+    this.windupRatio = 0.42;
 
     this.outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
     this.mats = {
@@ -309,6 +339,7 @@ export class Opponent {
     const p = OPPONENT_PRESETS[presetKey] || OPPONENT_PRESETS.ironJaw;
     this.presetKey = presetKey;
     this.name = p.name;
+    this.windupRatio = p.windupRatio || 0.42;
 
     this.mats.skin.color.setHex(p.skin);
     this.mats.shorts.color.setHex(p.shorts);
@@ -415,8 +446,10 @@ export class Opponent {
 
   getActiveAttack() {
     if (this.state !== 'attack' || !this.attackData || this.attackData.hasHit) return null;
+    const strikeStart = Math.min(0.62, this.windupRatio + 0.04);
+    const strikeEnd = Math.min(0.84, strikeStart + 0.22);
     const p = this.attackData.progress;
-    if (p < 0.46 || p > 0.68) return null;
+    if (p < strikeStart || p > strikeEnd) return null;
 
     const isLeft = this.attackData.type === 'jab' || this.attackData.type === 'hook';
     return {
@@ -581,10 +614,12 @@ export class Opponent {
     const p = Math.min(1, a.elapsed / a.duration);
     a.progress = p;
 
-    const isWindup = p < 0.42;
-    const isStrike = p >= 0.42 && p < 0.68;
+    const windupEnd = this.windupRatio;
+    const strikeEnd = Math.min(0.84, windupEnd + 0.24);
+    const isWindup = p < windupEnd;
+    const isStrike = p >= windupEnd && p < strikeEnd;
 
-    if (isStrike && !a.peakFired && p >= 0.52) {
+    if (isStrike && !a.peakFired && p >= windupEnd + 0.08) {
       a.peakFired = true;
       const isLeft = a.type === 'jab' || a.type === 'hook';
       a.onPeak?.(a.type, this.getGloveWorldPosition(isLeft));

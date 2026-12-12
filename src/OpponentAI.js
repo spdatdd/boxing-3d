@@ -14,15 +14,16 @@ export const AI_STATES = {
   KNOCKOUT: 'knockout'
 };
 
-// Cân bằng rõ vai trò 4 đối thủ AI (máu, tốc độ, tỷ lệ đỡ/né và nhịp hồi phục)
+// lowHpMode: 'rush' (đánh liều, hồi phục nhanh) hoặc 'turtle' (thủ chặt, chờ phản công)
 export const AI_PROFILES = {
   ironJaw: {
     maxHealth: 115,
     moveSpeed: 1.45,
     blockChance: 0.36,
     dodgeChance: 0.12,
-    counterChance: 0.36,
+    counterChance: 0.38,
     recoveryTime: 1.05,
+    lowHpMode: 'rush',
     combos: [['jab', 'cross'], ['cross', 'uppercut'], ['jab', 'hook']]
   },
   flashKid: {
@@ -32,15 +33,17 @@ export const AI_PROFILES = {
     dodgeChance: 0.38,
     counterChance: 0.48,
     recoveryTime: 0.72,
+    lowHpMode: 'rush',
     combos: [['jab', 'jab', 'cross'], ['jab', 'hook'], ['hook', 'cross']]
   },
   iceCold: {
     maxHealth: 125,
     moveSpeed: 1.82,
-    blockChance: 0.34,
+    blockChance: 0.36,
     dodgeChance: 0.26,
-    counterChance: 0.65,
+    counterChance: 0.68,
     recoveryTime: 0.85,
+    lowHpMode: 'turtle',
     combos: [['jab', 'cross', 'hook'], ['cross', 'hook'], ['jab', 'uppercut']]
   },
   goldenKing: {
@@ -50,7 +53,28 @@ export const AI_PROFILES = {
     dodgeChance: 0.25,
     counterChance: 0.58,
     recoveryTime: 0.68,
+    lowHpMode: 'rush',
     combos: [['jab', 'cross', 'uppercut'], ['hook', 'cross', 'hook'], ['cross', 'uppercut']]
+  },
+  viperFang: {
+    maxHealth: 110,
+    moveSpeed: 2.15,
+    blockChance: 0.2,
+    dodgeChance: 0.34,
+    counterChance: 0.56,
+    recoveryTime: 0.76,
+    lowHpMode: 'rush',
+    combos: [['hook', 'jab', 'cross'], ['jab', 'uppercut'], ['hook', 'uppercut']]
+  },
+  titanRex: {
+    maxHealth: 160,
+    moveSpeed: 1.25,
+    blockChance: 0.44,
+    dodgeChance: 0.08,
+    counterChance: 0.62,
+    recoveryTime: 1.15,
+    lowHpMode: 'turtle',
+    combos: [['cross', 'uppercut'], ['hook', 'uppercut'], ['jab', 'cross', 'uppercut']]
   }
 };
 
@@ -64,12 +88,54 @@ export class OpponentAI {
     this.enabled = true;
     this.playerAnchor = new THREE.Vector3(0, 0, 1.45);
     this.strikeZ = 0.34;
+    this.lowHpAlerted = false;
 
     this.reset();
   }
 
   getProfile() {
     return AI_PROFILES[this.opponent.presetKey] || AI_PROFILES.ironJaw;
+  }
+
+  isLowHealth() {
+    const maxHp = Math.max(1, this.combatSystem.oppMaxHealth);
+    return this.combatSystem.oppHealth / maxHp <= 0.35;
+  }
+
+  // Trả về thông số hiệu dụng theo mức máu hiện tại
+  getEffectiveStats() {
+    const base = this.getProfile();
+    if (!this.isLowHealth()) {
+      return {
+        moveSpeed: base.moveSpeed,
+        blockChance: base.blockChance,
+        dodgeChance: base.dodgeChance,
+        counterChance: base.counterChance,
+        recoveryTime: base.recoveryTime,
+        attackChance: 0.56
+      };
+    }
+
+    if (base.lowHpMode === 'turtle') {
+      return {
+        moveSpeed: base.moveSpeed * 0.85,
+        blockChance: Math.min(0.75, base.blockChance + 0.28),
+        dodgeChance: Math.min(0.5, base.dodgeChance + 0.1),
+        counterChance: Math.min(0.88, base.counterChance + 0.22),
+        recoveryTime: base.recoveryTime * 0.9,
+        attackChance: 0.34
+      };
+    }
+
+    // Chế độ 'rush': đánh liều hơn, nhịp hồi phục nhanh hơn
+    return {
+      moveSpeed: base.moveSpeed * 1.18,
+      blockChance: Math.max(0.08, base.blockChance - 0.1),
+      dodgeChance: Math.min(0.5, base.dodgeChance + 0.06),
+      counterChance: Math.min(0.82, base.counterChance + 0.14),
+      recoveryTime: base.recoveryTime * 0.68,
+      attackChance: 0.78
+    };
   }
 
   reset() {
@@ -79,6 +145,7 @@ export class OpponentAI {
     this.comboQueue = [];
     this.betweenPunchTimer = 0;
     this.pendingCounter = false;
+    this.lowHpAlerted = false;
 
     this.moveTarget = new THREE.Vector3(0, 0, this.strikeZ);
     this.strafeDir = 1;
@@ -113,20 +180,20 @@ export class OpponentAI {
     if (this.state !== AI_STATES.IDLE && this.state !== AI_STATES.APPROACH) return;
     if (!this.isInStrikeRange()) return;
 
-    const p = this.getProfile();
+    const eff = this.getEffectiveStats();
     const roll = Math.random();
     const dodgeBonus = punchType === 'uppercut' || punchType === 'hook' ? 0.08 : 0;
 
-    if (roll < p.dodgeChance + dodgeBonus) {
+    if (roll < eff.dodgeChance + dodgeBonus) {
       this.enterDodge(Math.random() < 0.5 ? -1 : 1);
-      this.pendingCounter = Math.random() < p.counterChance;
-    } else if (roll < p.dodgeChance + dodgeBonus + p.blockChance) {
-      this.enterBlock(0.75 + Math.random() * 0.35);
+      this.pendingCounter = Math.random() < eff.counterChance;
+    } else if (roll < eff.dodgeChance + dodgeBonus + eff.blockChance) {
+      this.enterBlock(0.8 + Math.random() * 0.35);
     }
   }
 
   onCombatEvent(ev) {
-    if (ev.type === 'playerHit' || ev.type === 'critHit') {
+    if (ev.type === 'playerHit' || ev.type === 'critHit' || ev.type === 'counterHit') {
       this.comboQueue = [];
       this.pendingCounter = false;
       this.state = AI_STATES.TAKE_DAMAGE;
@@ -146,7 +213,7 @@ export class OpponentAI {
       this.pendingCounter = false;
       this.state = AI_STATES.KNOCKOUT;
     } else if (ev.type === 'oppBlock' && this.enabled) {
-      if (Math.random() < this.getProfile().counterChance) {
+      if (Math.random() < this.getEffectiveStats().counterChance) {
         this.pendingCounter = true;
       }
     }
@@ -232,6 +299,16 @@ export class OpponentAI {
       return;
     }
 
+    // Thông báo một lần khi máu xuống thấp (<= 35%)
+    if (!this.lowHpAlerted && this.isLowHealth()) {
+      this.lowHpAlerted = true;
+      const mode = this.getProfile().lowHpMode;
+      this.onEvent?.({
+        type: 'aiLowHp',
+        label: mode === 'turtle' ? 'THỦ CHẶT CHỜ Đòn!' : 'ĐÁNH LIỀU!'
+      });
+    }
+
     if (this.state === AI_STATES.KNOCKDOWN) {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) {
@@ -256,10 +333,11 @@ export class OpponentAI {
     if (this.state === AI_STATES.TAKE_DAMAGE) {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
-        if (this.boxingCtrl.comboCount >= 3 && Math.random() < 0.6) {
-          this.enterBlock(0.75);
+        const eff = this.getEffectiveStats();
+        if (this.boxingCtrl.comboCount >= 3 && Math.random() < eff.blockChance + 0.25) {
+          this.enterBlock(0.8);
         } else {
-          this.enterIdle(0.3);
+          this.enterIdle(0.28);
         }
       }
       return;
@@ -280,13 +358,15 @@ export class OpponentAI {
       this.recoveryTimer = Math.max(0, this.recoveryTimer - dt);
     }
 
+    const eff = this.getEffectiveStats();
+
     if (this.state === AI_STATES.BLOCK || this.state === AI_STATES.DODGE) {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0 && this.opponent.state === 'idle') {
         if (this.pendingCounter && this.isInStrikeRange()) {
           this.enterCounterAttack();
         } else {
-          this.enterIdle(0.35);
+          this.enterIdle(0.32);
         }
       }
       return;
@@ -302,11 +382,11 @@ export class OpponentAI {
           this.launchNextComboPunch();
         }
       } else {
-        this.recoveryTimer = this.getProfile().recoveryTime;
+        this.recoveryTimer = eff.recoveryTime;
         if (Math.random() < 0.42) {
           this.enterApproach(false);
         } else {
-          this.enterIdle(0.45);
+          this.enterIdle(0.42);
         }
       }
       return;
@@ -323,11 +403,11 @@ export class OpponentAI {
         if (this.isInStrikeRange() && this.recoveryTimer <= 0) {
           this.enterAttackCombo();
         } else {
-          this.enterIdle(0.45);
+          this.enterIdle(0.42);
         }
       } else {
         toTarget.normalize();
-        const step = Math.min(dist, this.getProfile().moveSpeed * dt);
+        const step = Math.min(dist, eff.moveSpeed * dt);
         pos.addScaledVector(toTarget, step);
         this.opponent.setMoving(true);
       }
@@ -355,12 +435,12 @@ export class OpponentAI {
       }
 
       const roll = Math.random();
-      if (roll < 0.56) {
+      if (roll < eff.attackChance) {
         this.enterAttackCombo();
-      } else if (roll < 0.74) {
+      } else if (roll < eff.attackChance + 0.12) {
         this.enterApproach(false);
-      } else if (roll < 0.88) {
-        this.enterBlock(0.75);
+      } else if (roll < eff.attackChance + 0.12 + eff.blockChance * 0.55) {
+        this.enterBlock(0.85);
       } else {
         this.enterDodge(Math.random() < 0.5 ? -1 : 1);
       }

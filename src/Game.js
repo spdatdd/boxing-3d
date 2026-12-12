@@ -10,7 +10,7 @@ import { HUD } from './HUD.js';
 import { MobileControls } from './MobileControls.js';
 import { AudioManager } from './AudioManager.js';
 
-const LADDER_LINEUP = ['ironJaw', 'flashKid', 'iceCold', 'goldenKing'];
+const LADDER_LINEUP = ['ironJaw', 'flashKid', 'iceCold', 'goldenKing', 'viperFang', 'titanRex'];
 const STORAGE_BEST_KEY = 'arcade_boxing_3d_best_score_v1';
 
 export class Game {
@@ -57,7 +57,6 @@ export class Game {
     this.koEndTimer = 0;
     this.maxCombo = 0;
 
-    // Hitstop (dừng nhịp ngắn) & Slow-Motion khi K.O.
     this.hitstopTimer = 0;
     this.timeScale = 1;
     this.slowMoTimer = 0;
@@ -413,7 +412,7 @@ export class Game {
       cls = 'crit';
     } else if (ev.type === 'oppBlock' || ev.type === 'playerBlock') {
       cls = 'block';
-    } else if (ev.type === 'perfectDodge' || ev.type === 'oppDodge' || ev.type === 'aiGetUp') {
+    } else if (ev.type === 'perfectDodge' || ev.type === 'oppDodge' || ev.type === 'aiGetUp' || ev.type === 'aiLowHp') {
       cls = 'dodge';
     } else if (ev.type === 'oppKO' || ev.type === 'oppKnockdown' || ev.type === 'playerKO') {
       cls = 'ko';
@@ -507,7 +506,6 @@ export class Game {
           if (this.slowMoTimer <= 0) this.timeScale = 1;
         }
 
-        // Hitstop giữ nguyên diễn hoạt trong vài chục ms nhưng vẫn rung camera & cập nhật đồng hồ hiệp
         if (this.hitstopTimer > 0) {
           this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
           this.cameraCtrl.update(realDt);

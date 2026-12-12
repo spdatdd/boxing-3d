@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Arcade Boxing 3D</title>
-  <link rel="stylesheet" href="./style.css?v=9" />
+  <link rel="stylesheet" href="./style.css?v=11" />
   <script type="importmap">
   {
     "imports": {
@@ -44,7 +44,7 @@
       <div class="hud-center">
         <div class="round-pill" id="hud-round">HIỆP 1/3</div>
         <div class="timer-box" id="hud-timer">01:30</div>
-        <div class="ladder-pill hidden" id="hud-ladder">LADDER 1/4</div>
+        <div class="ladder-pill hidden" id="hud-ladder">LADDER 1/6</div>
         <button id="btn-pause" class="icon-btn" aria-label="Tạm dừng">❚❚</button>
       </div>
 
@@ -88,7 +88,7 @@
       <p class="menu-subtitle">ĐẤU ĐÀI CEL-SHADING • MOBILE &amp; DESKTOP</p>
       <div class="highscore-banner">ĐIỂM CAO NHẤT: <span id="menu-best-score">0</span></div>
       <div class="menu-actions">
-        <button id="btn-menu-ladder" class="arcade-btn warn">ARCADE LADDER (4 TRẬN)</button>
+        <button id="btn-menu-ladder" class="arcade-btn warn">ARCADE LADDER (6 TRẬN)</button>
         <button id="btn-menu-play" class="arcade-btn primary">ĐẤU TỰ DO</button>
         <button id="btn-menu-settings" class="arcade-btn secondary">CÀI ĐẶT</button>
       </div>
@@ -114,34 +114,44 @@
       </div>
 
       <div id="free-opp-section" class="select-section">
-        <div class="section-label">ĐỐI THỦ AI</div>
+        <div class="section-label">ĐỐI THỦ AI (6 VÕ SĨ)</div>
         <div id="opponent-picker" class="opp-grid">
           <button class="opp-card active" data-opp="ironJaw">
             <strong>IRON JAW</strong>
-            <small>115 HP • Thủ chắc</small>
+            <small>115 HP • Thủ chắc • Máu thấp đánh liều</small>
           </button>
           <button class="opp-card" data-opp="flashKid">
             <strong>FLASH KID</strong>
-            <small>105 HP • Né nhanh</small>
+            <small>105 HP • Telegraph nhanh • Né cao</small>
           </button>
           <button class="opp-card" data-opp="iceCold">
             <strong>ICE COLD</strong>
-            <small>125 HP • Phản công gắt</small>
+            <small>125 HP • Phản công gắt • Máu thấp thủ chặt</small>
           </button>
           <button class="opp-card" data-opp="goldenKing">
             <strong>GOLDEN KING</strong>
-            <small>145 HP • Boss combo</small>
+            <small>145 HP • Boss combo • Máu thấp đánh liều</small>
+          </button>
+          <button class="opp-card" data-opp="viperFang">
+            <strong>VIPER FANG</strong>
+            <small>110 HP • Đòn móc lắt léo • Máu thấp đánh liều</small>
+          </button>
+          <button class="opp-card" data-opp="titanRex">
+            <strong>TITAN REX</strong>
+            <small>160 HP • Telegraph nặng • Máu thấp thủ chặt</small>
           </button>
         </div>
       </div>
 
       <div id="ladder-preview-section" class="select-section hidden">
-        <div class="section-label">LỘ TRÌNH 4 VÕ SĨ LIÊN TIẾP</div>
+        <div class="section-label">LỘ TRÌNH 6 VÕ SĨ LIÊN TIẾP</div>
         <div class="ladder-steps">
           <span class="step-chip">1. IRON JAW</span>
           <span class="step-chip">2. FLASH KID</span>
           <span class="step-chip">3. ICE COLD</span>
-          <span class="step-chip boss">4. GOLDEN KING</span>
+          <span class="step-chip">4. GOLDEN KING</span>
+          <span class="step-chip">5. VIPER FANG</span>
+          <span class="step-chip boss">6. TITAN REX</span>
         </div>
       </div>
 
@@ -242,6 +252,6 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=9"></script>
+  <script type="module" src="./src/main.js?v=11"></script>
 </body>
 </html>
