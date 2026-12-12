@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Arcade Boxing 3D - Giai đoạn 3</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="debug-bar">
+    <div class="debug-row">
+      <button data-color="red">Găng Đỏ</button>
+      <button data-color="blue">Găng Xanh</button>
+      <button data-color="black">Găng Đen</button>
+      <button data-color="yellow">Găng Vàng</button>
+      <button data-action="hit">Player Hit</button>
+      <button data-action="ko">Player KO</button>
+    </div>
+    <div class="debug-row">
+      <button data-opp-preset="ironJaw">AI Đỏ</button>
+      <button data-opp-preset="flashKid">AI Lục</button>
+      <button data-opp-preset="iceCold">AI Lam</button>
+      <button data-opp-preset="goldenKing">AI Vàng</button>
+      <button data-opp-act="attack">AI Đấm</button>
+      <button data-opp-act="block">AI Đỡ</button>
+      <button data-opp-act="dodge">AI Né</button>
+      <button data-opp-act="hit">AI Trúng</button>
+      <button data-opp-act="stun">AI Choáng</button>
+      <button data-opp-act="ko">AI KO/Dậy</button>
+    </div>
+  </div>
+
+  <div id="touch-test-ui">
+    <div class="pad left-pad">
+      <button data-action="dodgeLeft">◄ NÉ</button>
+      <button data-action="block">ĐỠ</button>
+      <button data-action="dodgeRight">NÉ ►</button>
+    </div>
+    <div class="pad right-pad">
+      <button data-action="jab">JAB</button>
+      <button data-action="cross">CROSS</button>
+      <button data-action="hook">HOOK</button>
+      <button data-action="uppercut">UPPER</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
