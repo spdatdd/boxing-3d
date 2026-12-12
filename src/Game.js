@@ -8,6 +8,7 @@ import { CombatSystem } from './CombatSystem.js';
 import { OpponentAI } from './OpponentAI.js';
 import { HUD } from './HUD.js';
 import { MobileControls } from './MobileControls.js';
+import { AudioManager } from './AudioManager.js';
 
 export class Game {
   constructor(canvas) {
@@ -33,14 +34,13 @@ export class Game {
       this.combatSystem,
       (ev) => this.handleCombatEvent(ev)
     );
+    this.audio = new AudioManager();
 
-    // Trạng thái vòng đời trận đấu: menu | select | fight | paused | result | settings
     this.state = 'menu';
     this.settingsReturnState = 'menu';
     this.selectedGlove = 'red';
     this.selectedOpponent = 'ironJaw';
 
-    // Thông số hiệp đấu
     this.maxRounds = 3;
     this.roundDuration = 90;
     this.round = 1;
@@ -48,6 +48,11 @@ export class Game {
     this.roundIntroTimer = 0;
     this.koEndTimer = 0;
     this.maxCombo = 0;
+
+    // Hiệu ứng Slow-Motion khi K.O. & bộ đếm bước chân
+    this.timeScale = 1;
+    this.slowMoTimer = 0;
+    this.footstepTimer = 0;
 
     this.hud = new HUD({
       onOpenMenu: () => this.openMenu(),
@@ -59,6 +64,11 @@ export class Game {
       onCloseSettings: () => this.closeSettings(),
       onSelectGlove: (color) => this.setGlove(color),
       onSelectOpponent: (key) => this.setOpponent(key),
+      onChangeSfx: (en) => this.audio.setSfxEnabled(en),
+      onChangeBgm: (en) => {
+        this.audio.setBgmEnabled(en);
+        if (en && this.state === 'fight') this.audio.startBGM();
+      },
       onChangeQuality: (q) => this.sceneManager.setQuality(q),
       onChangeShadows: (en) => this.sceneManager.setShadowsEnabled(en),
       onChangeTouchMode: (m) => this.mobileControls.setMode(m)
@@ -85,10 +95,16 @@ export class Game {
     this.opponent.applyPreset(presetKey);
   }
 
-  // --- Quản lý chuyển màn hình ---
+  triggerSlowMo(duration = 1.2, scale = 0.28) {
+    this.slowMoTimer = duration;
+    this.timeScale = scale;
+  }
 
   openMenu() {
     this.state = 'menu';
+    this.timeScale = 1;
+    this.slowMoTimer = 0;
+    this.audio.stopBGM();
     this.resetFightEntities();
     this.opponentAI.setEnabled(false);
     this.mobileControls.setFightActive(false);
@@ -97,6 +113,7 @@ export class Game {
 
   openSelect() {
     this.state = 'select';
+    this.audio.stopBGM();
     this.resetFightEntities();
     this.opponentAI.setEnabled(false);
     this.mobileControls.setFightActive(false);
@@ -106,6 +123,7 @@ export class Game {
   openSettings(fromState) {
     this.settingsReturnState = fromState || 'menu';
     this.state = 'settings';
+    this.audio.stopBGM();
     this.mobileControls.setFightActive(false);
     this.hud.showScreen('settings');
   }
@@ -123,6 +141,7 @@ export class Game {
   togglePause() {
     if (this.state === 'fight') {
       this.state = 'paused';
+      this.audio.stopBGM();
       this.boxingCtrl.setBlock(false);
       this.mobileControls.setFightActive(false);
       this.hud.showScreen('pause');
@@ -130,6 +149,7 @@ export class Game {
       this.state = 'fight';
       this.hud.showScreen(null);
       this.mobileControls.setFightActive(true);
+      this.audio.startBGM();
     }
   }
 
@@ -143,9 +163,12 @@ export class Game {
   }
 
   startNewMatch() {
+    this.audio.unlock();
     this.round = 1;
     this.maxCombo = 0;
     this.koEndTimer = 0;
+    this.timeScale = 1;
+    this.slowMoTimer = 0;
     this.resetFightEntities();
     this.beginRound(1);
   }
@@ -156,7 +179,6 @@ export class Game {
     this.roundIntroTimer = 1.35;
     this.state = 'fight';
 
-    // Giữa các hiệp hồi một phần thể lực và đặt lại vị trí
     if (roundNum > 1) {
       this.boxingCtrl.stamina = this.boxingCtrl.maxStamina;
       this.boxingCtrl.health = Math.min(this.boxingCtrl.maxHealth, this.boxingCtrl.health + 18);
@@ -170,13 +192,19 @@ export class Game {
     this.hud.showScreen(null);
     this.mobileControls.setFightActive(true);
     this.hud.showRoundBanner('HIỆP ' + roundNum, 'FIGHT!', 1350);
+    this.audio.playBell(1);
+    this.audio.startBGM();
     this.syncHud();
   }
 
   finishMatch(isVictory, reasonTitle) {
     this.state = 'result';
+    this.timeScale = 1;
+    this.slowMoTimer = 0;
+    this.audio.stopBGM();
     this.opponentAI.setEnabled(false);
     this.mobileControls.setFightActive(false);
+    if (isVictory) this.audio.playCrowdCheer(1.6);
     this.hud.showResult(isVictory, reasonTitle, {
       score: this.boxingCtrl.score,
       maxCombo: this.maxCombo,
@@ -184,16 +212,16 @@ export class Game {
     });
   }
 
-  // --- Điều khiển hành động người chơi ---
-
   canPlayerAct() {
     return this.state === 'fight' && this.roundIntroTimer <= 0 && !this.combatSystem.matchEnded;
   }
 
   performPlayerPunch(type) {
+    this.audio.unlock();
     if (!this.canPlayerAct()) return;
     const launched = this.boxingCtrl.tryPunch(type);
     if (launched) {
+      this.audio.playWhoosh();
       this.opponentAI.onPlayerAttack(type);
     }
   }
@@ -204,11 +232,18 @@ export class Game {
   }
 
   performPlayerDodge(dir) {
+    this.audio.unlock();
     if (!this.canPlayerAct()) return;
-    this.boxingCtrl.tryDodge(dir);
+    if (this.boxingCtrl.tryDodge(dir)) {
+      this.audio.playWhoosh();
+    }
   }
 
   bindGlobalEvents() {
+    const unlockOnce = () => this.audio.unlock();
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
+
     window.addEventListener('resize', () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
@@ -252,6 +287,30 @@ export class Game {
       this.maxCombo = this.boxingCtrl.comboCount;
     }
 
+    // Kích hoạt âm thanh & hiệu ứng theo sự kiện chiến đấu
+    if (ev.type === 'playerHit') {
+      this.audio.playPunchHit(false, false);
+    } else if (ev.type === 'critHit') {
+      this.audio.playPunchHit(true, true);
+      this.audio.playCrowdCheer(0.9);
+    } else if (ev.type === 'oppStun') {
+      this.audio.playPunchHit(true, true);
+      this.audio.playCrowdCheer(1.2);
+    } else if (ev.type === 'oppBlock' || ev.type === 'playerBlock') {
+      this.audio.playBlock();
+    } else if (ev.type === 'playerDamaged') {
+      this.audio.playPunchHit(true, false);
+    } else if (ev.type === 'oppKnockdown') {
+      this.audio.playPunchHit(true, true);
+      this.audio.playCrowdCheer(1.4);
+    } else if (ev.type === 'oppKO' || ev.type === 'playerKO') {
+      this.audio.playPunchHit(true, true);
+      this.audio.playBell(3);
+      this.audio.playCrowdCheer(1.8);
+      this.triggerSlowMo(1.25, 0.26);
+      this.koEndTimer = 1.65;
+    }
+
     let cls = '';
     if (ev.type === 'critHit' || ev.type === 'oppStun' || ev.type === 'aiCounter') cls = 'crit';
     else if (ev.type === 'oppBlock' || ev.type === 'playerBlock') cls = 'block';
@@ -261,13 +320,11 @@ export class Game {
     if (ev.label) this.hud.spawnFloatingText(ev.label, cls);
 
     if (ev.type === 'playerDamaged' || ev.type === 'playerKO') {
-      this.hud.flashScreen('rgba(230, 57, 70, 0.42)');
+      this.hud.flashScreen('rgba(230, 57, 70, 0.45)');
     } else if (ev.type === 'perfectDodge') {
       this.hud.flashScreen('rgba(6, 214, 160, 0.24)');
-    }
-
-    if (ev.type === 'oppKO' || ev.type === 'playerKO') {
-      this.koEndTimer = 1.45;
+    } else if (ev.type === 'oppKO') {
+      this.hud.flashScreen('rgba(255, 209, 102, 0.35)');
     }
   }
 
@@ -290,18 +347,16 @@ export class Game {
     });
   }
 
-  updateFight(dt) {
-    // Giai đoạn đếm mở đầu hiệp đấu
+  updateFight(realDt) {
     if (this.roundIntroTimer > 0) {
-      this.roundIntroTimer = Math.max(0, this.roundIntroTimer - dt);
+      this.roundIntroTimer = Math.max(0, this.roundIntroTimer - realDt);
       if (this.roundIntroTimer <= 0) {
         this.opponentAI.setEnabled(true);
       }
     }
 
-    // Chờ animation K.O. diễn xong rồi mở bảng Kết quả
     if (this.combatSystem.matchEnded) {
-      this.koEndTimer -= dt;
+      this.koEndTimer -= realDt;
       if (this.koEndTimer <= 0) {
         const playerWon = this.combatSystem.winner === 'player';
         this.finishMatch(playerWon, playerWon ? 'K.O. ĐỐI THỦ!' : 'BẠN BỊ K.O.!');
@@ -309,15 +364,23 @@ export class Game {
       return;
     }
 
-    // Đếm ngược đồng hồ hiệp đấu
+    // Tiếng bước chân nhịp nhàng khi đối thủ di chuyển quanh võ đài
+    if (this.opponent.state === 'move') {
+      this.footstepTimer -= realDt;
+      if (this.footstepTimer <= 0) {
+        this.footstepTimer = 0.32;
+        this.audio.playFootstep();
+      }
+    }
+
     if (this.roundIntroTimer <= 0) {
-      this.roundTimeLeft -= dt;
+      this.roundTimeLeft -= realDt;
       if (this.roundTimeLeft <= 0) {
+        this.audio.playBell(2);
         if (this.round < this.maxRounds) {
           this.beginRound(this.round + 1);
           return;
         }
-        // Hết hiệp cuối: tính điểm theo % máu còn lại
         const pRatio = this.boxingCtrl.health / this.boxingCtrl.maxHealth;
         const oRatio = this.combatSystem.oppHealth / this.combatSystem.oppMaxHealth;
         const playerWon = pRatio >= oRatio;
@@ -330,10 +393,16 @@ export class Game {
     this.lastTime = performance.now();
     const loop = (now) => {
       requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      const realDt = Math.min(0.05, (now - this.lastTime) / 1000);
       this.lastTime = now;
 
       if (this.state !== 'paused') {
+        if (this.slowMoTimer > 0) {
+          this.slowMoTimer = Math.max(0, this.slowMoTimer - realDt);
+          if (this.slowMoTimer <= 0) this.timeScale = 1;
+        }
+        const dt = realDt * this.timeScale;
+
         this.arena.update(dt);
 
         if (this.state === 'fight') {
@@ -344,10 +413,9 @@ export class Game {
           this.cameraCtrl.update(dt);
           this.playerArms.update(dt);
           this.combatSystem.update(dt);
-          this.updateFight(dt);
+          this.updateFight(realDt);
           this.syncHud();
         } else {
-          // Màn hình Menu/Select vẫn giữ võ đài và nhân vật sống động phía sau
           this.opponent.update(dt);
           this.cameraCtrl.setLookTarget(0, 0.34);
           this.cameraCtrl.update(dt);

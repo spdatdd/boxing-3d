@@ -35,6 +35,8 @@ export class HUD {
       resScore: document.getElementById('res-score'),
       resCombo: document.getElementById('res-combo'),
       resRound: document.getElementById('res-round'),
+      setSfx: document.getElementById('set-sfx'),
+      setBgm: document.getElementById('set-bgm'),
       setQuality: document.getElementById('set-quality'),
       setShadows: document.getElementById('set-shadows'),
       setTouch: document.getElementById('set-touch')
@@ -69,7 +71,6 @@ export class HUD {
 
     this.bindClick('btn-settings-close', () => this.cb.onCloseSettings?.());
 
-    // Chọn màu găng
     const gloveBtns = document.querySelectorAll('#glove-picker .swatch-btn');
     gloveBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -79,7 +80,6 @@ export class HUD {
       });
     });
 
-    // Chọn đối thủ AI
     const oppBtns = document.querySelectorAll('#opponent-picker .opp-card');
     oppBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -89,7 +89,16 @@ export class HUD {
       });
     });
 
-    // Cài đặt đồ họa & điều khiển
+    if (this.els.setSfx) {
+      this.els.setSfx.addEventListener('change', (e) => {
+        this.cb.onChangeSfx?.(e.target.checked);
+      });
+    }
+    if (this.els.setBgm) {
+      this.els.setBgm.addEventListener('change', (e) => {
+        this.cb.onChangeBgm?.(e.target.checked);
+      });
+    }
     if (this.els.setQuality) {
       this.els.setQuality.addEventListener('change', (e) => {
         this.cb.onChangeQuality?.(e.target.value);

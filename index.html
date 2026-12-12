@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Arcade Boxing 3D</title>
-  <link rel="stylesheet" href="./style.css?v=6" />
+  <link rel="stylesheet" href="./style.css?v=7" />
   <script type="importmap">
   {
     "imports": {
@@ -20,7 +20,6 @@
   <div id="screen-flash"></div>
   <div id="floating-layer"></div>
 
-  <!-- Biểu ngữ thông báo hiệp đấu (HIỆP 1 - FIGHT!) -->
   <div id="round-banner" class="hidden">
     <div id="round-banner-title">HIỆP 1</div>
     <div id="round-banner-sub">FIGHT!</div>
@@ -174,6 +173,14 @@
       <h2 class="panel-title">CÀI ĐẶT</h2>
       <div class="settings-list">
         <label class="setting-row">
+          <span>Âm thanh hiệu ứng (SFX)</span>
+          <input id="set-sfx" type="checkbox" checked />
+        </label>
+        <label class="setting-row">
+          <span>Nhạc nền Arcade (BGM)</span>
+          <input id="set-bgm" type="checkbox" checked />
+        </label>
+        <label class="setting-row">
           <span>Chất lượng đồ họa</span>
           <select id="set-quality">
             <option value="high">Cao (Nét nhất)</option>
@@ -217,6 +224,6 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=6"></script>
+  <script type="module" src="./src/main.js?v=7"></script>
 </body>
 </html>
