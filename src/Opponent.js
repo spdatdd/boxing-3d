@@ -51,20 +51,17 @@ export class Opponent {
   constructor(sceneManager, presetKey = 'ironJaw') {
     this.sm = sceneManager;
     this.root = new THREE.Group();
-    this.root.position.set(0, 0, 0.02);
+    this.root.position.set(0, 0, 0.34);
     this.sm.scene.add(this.root);
 
     this.time = 0;
-    this.state = 'idle'; // idle, move, attack, block, dodge, hit, stun, knockdown, getUp, ko
+    this.state = 'idle';
     this.stateTimer = 0;
     this.dodgeDir = 1;
     this.hitSide = 1;
     this.hitFlashTimer = 0;
-
-    // Dữ liệu đòn tấn công hiện tại
     this.attackData = null;
 
-    // Vật liệu dùng chung để đổi trang phục & nhấp nháy trúng đòn nhanh, tối ưu mobile
     this.outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
     this.mats = {
       skin: this.sm.createToonMaterial(0xd99b72),
@@ -100,13 +97,11 @@ export class Opponent {
   }
 
   buildBody() {
-    // Khung xương gốc hông (y = 0.92 giúp chân chạm sàn y = 0)
     const pelvis = new THREE.Group();
     pelvis.position.set(0, 0.92, 0);
     this.root.add(pelvis);
     this.parts.pelvis = pelvis;
 
-    // Quần boxing & đai lưng
     const shortsGeo = new THREE.BoxGeometry(0.42, 0.28, 0.28);
     const shorts = this.createPart(shortsGeo, this.mats.shorts, 1.06);
     shorts.position.y = -0.02;
@@ -117,7 +112,6 @@ export class Opponent {
     belt.position.y = 0.11;
     pelvis.add(belt);
 
-    // Thân trên (vai rộng chữ V phong cách arcade)
     const torso = new THREE.Group();
     torso.position.set(0, 0.14, 0);
     pelvis.add(torso);
@@ -134,13 +128,11 @@ export class Opponent {
     chest.position.y = 0.36;
     torso.add(chest);
 
-    // Điểm mốc hurtbox thân người cho GĐ4
     const bodyMarker = new THREE.Object3D();
-    bodyMarker.position.set(0, 0.32, 0.08);
+    bodyMarker.position.set(0, 0.32, 0.1);
     torso.add(bodyMarker);
     this.hurtMarkers.body = bodyMarker;
 
-    // Cổ & đầu
     const neckGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.12, 8);
     const neck = this.createPart(neckGeo, this.mats.skin, 1.08);
     neck.position.y = 0.56;
@@ -159,19 +151,16 @@ export class Opponent {
     torso.add(headGroup);
     this.parts.head = headGroup;
 
-    // Hộp sọ hoạt hình góc cạnh
     const headGeo = new THREE.BoxGeometry(0.27, 0.3, 0.27);
     const headMesh = this.createPart(headGeo, this.mats.skin, 1.07);
     headMesh.position.y = 0.15;
     headGroup.add(headMesh);
 
-    // Điểm mốc hurtbox đầu cho GĐ4
     const headMarker = new THREE.Object3D();
-    headMarker.position.set(0, 0.16, 0.04);
+    headMarker.position.set(0, 0.15, 0.05);
     headGroup.add(headMarker);
     this.hurtMarkers.head = headMarker;
 
-    // Hai tai
     const earGeo = new THREE.BoxGeometry(0.05, 0.09, 0.06);
     [-0.15, 0.15].forEach((x) => {
       const ear = this.createPart(earGeo, this.mats.skin, 1.1);
@@ -179,7 +168,6 @@ export class Opponent {
       headGroup.add(ear);
     });
 
-    // Khuôn mặt hướng +Z (nhìn thẳng người chơi)
     const eyeGeo = new THREE.BoxGeometry(0.055, 0.045, 0.02);
     const pupilGeo = new THREE.BoxGeometry(0.024, 0.026, 0.025);
     const browGeo = new THREE.BoxGeometry(0.075, 0.022, 0.025);
@@ -193,7 +181,7 @@ export class Opponent {
 
       const brow = new THREE.Mesh(browGeo, this.mats.hair);
       brow.position.set(x, 0.215, 0.142);
-      brow.rotation.z = idx === 0 ? -0.22 : 0.22; // Nhíu mày quyết liệt
+      brow.rotation.z = idx === 0 ? -0.22 : 0.22;
       this.parts.brows.push(brow);
 
       headGroup.add(eye, pupil, brow);
@@ -210,7 +198,6 @@ export class Opponent {
     headGroup.add(mouth);
     this.parts.mouth = mouth;
 
-    // 3 kiểu tóc/băng đầu có thể chuyển đổi theo preset
     const headbandGroup = new THREE.Group();
     const band = this.createPart(new THREE.BoxGeometry(0.29, 0.065, 0.29), this.mats.trim, 1.05);
     band.position.y = 0.245;
@@ -240,7 +227,6 @@ export class Opponent {
   }
 
   buildArm(torso, isLeft) {
-    // Đối thủ quay mặt +Z => tay trái ở +X, tay phải ở -X
     const sign = isLeft ? 1 : -1;
 
     const shoulder = new THREE.Group();
@@ -266,7 +252,6 @@ export class Opponent {
     cuff.position.y = -0.27;
     elbow.add(cuff);
 
-    // Găng tay hoạt hình cỡ lớn để người chơi dễ đọc đòn
     const gloveGeo = new THREE.SphereGeometry(0.135, 10, 8);
     gloveGeo.scale(0.95, 1.15, 0.95);
     const glove = this.createPart(gloveGeo, this.mats.glove, 1.07);
@@ -288,7 +273,6 @@ export class Opponent {
     hip.position.set(sign * 0.13, -0.05, isLeft ? 0.08 : -0.08);
     pelvis.add(hip);
 
-    // Ống quần trên đùi
     const shortLegGeo = new THREE.CylinderGeometry(0.105, 0.11, 0.24, 8);
     const shortLeg = this.createPart(shortLegGeo, this.mats.shorts, 1.07);
     shortLeg.position.y = -0.12;
@@ -308,7 +292,6 @@ export class Opponent {
     calf.position.y = -0.17;
     knee.add(calf);
 
-    // Giày boxing cổ cao
     const bootShaftGeo = new THREE.CylinderGeometry(0.068, 0.065, 0.14, 8);
     const bootShaft = this.createPart(bootShaftGeo, this.mats.shoe, 1.08);
     bootShaft.position.y = -0.34;
@@ -341,8 +324,6 @@ export class Opponent {
     this.root.scale.setScalar(p.scale);
   }
 
-  // --- API điều khiển trạng thái & animation (dùng cho cả test GĐ3 và AI GĐ5) ---
-
   setIdle() {
     this.state = 'idle';
     this.attackData = null;
@@ -353,7 +334,7 @@ export class Opponent {
     this.state = active ? 'move' : 'idle';
   }
 
-  setBlock(active, duration = 0.65) {
+  setBlock(active, duration = 0.85) {
     if (this.state === 'knockdown' || this.state === 'ko') return;
     if (active) {
       this.state = 'block';
@@ -367,18 +348,20 @@ export class Opponent {
     if (this.state === 'knockdown' || this.state === 'ko') return;
     this.state = 'dodge';
     this.dodgeDir = dir;
-    this.stateTimer = 0.42;
+    this.stateTimer = 0.44;
   }
 
   triggerAttack(type = 'cross', onPeak = null) {
-    if (this.state === 'knockdown' || this.state === 'ko') return false;
-    const durations = { jab: 0.56, cross: 0.68, hook: 0.78, uppercut: 0.84 };
+    if (this.state === 'knockdown' || this.state === 'ko' || this.state === 'stun') return false;
+    const durations = { jab: 0.54, cross: 0.66, hook: 0.76, uppercut: 0.82 };
     this.state = 'attack';
     this.attackData = {
       type,
       elapsed: 0,
-      duration: durations[type] || 0.68,
+      progress: 0,
+      duration: durations[type] || 0.66,
       peakFired: false,
+      hasHit: false,
       onPeak
     };
     return true;
@@ -388,22 +371,23 @@ export class Opponent {
     if (this.state === 'knockdown' || this.state === 'ko') return;
     this.state = 'hit';
     this.hitSide = side;
-    this.stateTimer = 0.28;
-    this.hitFlashTimer = 0.11;
+    this.stateTimer = 0.26;
+    this.hitFlashTimer = 0.12;
     this.attackData = null;
   }
 
-  triggerStun(duration = 1.6) {
+  triggerStun(duration = 2.0) {
     if (this.state === 'knockdown' || this.state === 'ko') return;
     this.state = 'stun';
     this.stateTimer = duration;
+    this.hitFlashTimer = 0.15;
     this.attackData = null;
   }
 
   triggerKnockdown(isFinalKO = false) {
     this.state = isFinalKO ? 'ko' : 'knockdown';
     this.stateTimer = 0;
-    this.hitFlashTimer = 0.16;
+    this.hitFlashTimer = 0.18;
     this.attackData = null;
   }
 
@@ -413,6 +397,15 @@ export class Opponent {
     this.stateTimer = 0.9;
   }
 
+  reset() {
+    this.root.position.set(0, 0, 0.34);
+    this.root.rotation.set(0, 0, 0);
+    this.state = 'idle';
+    this.stateTimer = 0;
+    this.attackData = null;
+    this.hitFlashTimer = 0;
+  }
+
   getGloveWorldPosition(isLeft) {
     const arm = isLeft ? this.parts.leftArm : this.parts.rightArm;
     const pos = new THREE.Vector3();
@@ -420,22 +413,36 @@ export class Opponent {
     return pos;
   }
 
-  // Trả về vùng va chạm đầu và thân theo tọa độ thế giới (phục vụ CombatSystem GĐ4)
+  getActiveAttack() {
+    if (this.state !== 'attack' || !this.attackData || this.attackData.hasHit) return null;
+    const p = this.attackData.progress;
+    if (p < 0.46 || p > 0.68) return null;
+
+    const isLeft = this.attackData.type === 'jab' || this.attackData.type === 'hook';
+    return {
+      type: this.attackData.type,
+      glovePos: this.getGloveWorldPosition(isLeft),
+      gloveRadius: 0.18 * this.root.scale.x,
+      markHit: () => { this.attackData.hasHit = true; }
+    };
+  }
+
   getHurtboxes() {
+    const s = this.root.scale.x;
     const head = new THREE.Vector3();
     const body = new THREE.Vector3();
     this.hurtMarkers.head.getWorldPosition(head);
     this.hurtMarkers.body.getWorldPosition(body);
     return {
-      head: { center: head, radius: 0.25 },
-      body: { center: body, radius: 0.34 }
+      head: { center: head, radius: 0.27 * s },
+      body: { center: body, radius: 0.35 * s }
     };
   }
 
   updateHitFlash(dt) {
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-      const flash = this.hitFlashTimer > 0 ? 0.55 : 0;
+      const flash = this.hitFlashTimer > 0 ? 0.6 : 0;
       this.mats.skin.emissive.setHex(0xffffff);
       this.mats.skin.emissiveIntensity = flash;
       this.mats.shorts.emissive.setHex(0xffffff);
@@ -450,7 +457,6 @@ export class Opponent {
     this.time += dt;
     this.updateHitFlash(dt);
 
-    // Tư thế mục tiêu mặc định (Idle thủ võ đài)
     const bob = Math.sin(this.time * 5.2) * 0.03;
     const sway = Math.sin(this.time * 2.6) * 0.04;
 
@@ -482,9 +488,9 @@ export class Opponent {
       if (this.stateTimer <= 0) this.state = 'idle';
     } else if (this.state === 'dodge') {
       this.stateTimer -= dt;
-      const p = 1 - Math.max(0, this.stateTimer / 0.42);
+      const p = 1 - Math.max(0, this.stateTimer / 0.44);
       const curve = Math.sin(p * Math.PI);
-      target.px = this.dodgeDir * 0.36 * curve;
+      target.px = this.dodgeDir * 0.38 * curve;
       target.py = 0.92 - 0.12 * curve;
       target.trz = -this.dodgeDir * 0.32 * curve;
       target.prz = -this.dodgeDir * 0.1 * curve;
@@ -532,7 +538,6 @@ export class Opponent {
       this.applyAttackPose(dt, target);
     }
 
-    // Nội suy mượt các khớp
     const speed = this.state === 'attack' || this.state === 'hit' ? 20 : 12;
     const k = Math.min(1, dt * speed);
     const { pelvis, torso, head, leftArm, rightArm, leftLeg, rightLeg, mouth } = this.parts;
@@ -570,11 +575,11 @@ export class Opponent {
     mouth.scale.y = THREE.MathUtils.lerp(mouth.scale.y, target.mouthScaleY, k);
   }
 
-  // Pha tấn công 3 bước: Telegraph (0..0.42) -> Strike (0.42..0.68) -> Recovery (0.68..1)
   applyAttackPose(dt, target) {
     const a = this.attackData;
     a.elapsed += dt;
     const p = Math.min(1, a.elapsed / a.duration);
+    a.progress = p;
 
     const isWindup = p < 0.42;
     const isStrike = p >= 0.42 && p < 0.68;
@@ -590,7 +595,7 @@ export class Opponent {
         target.try = 0.22;
         target.lSrx = -0.15; target.lErx = -2.0;
       } else if (isStrike) {
-        target.pz = 0.2; target.try = -0.35;
+        target.pz = 0.26; target.try = -0.35;
         target.lSrx = -1.55; target.lSry = -0.1; target.lErx = -0.12;
       }
     } else if (a.type === 'cross') {
@@ -598,7 +603,7 @@ export class Opponent {
         target.try = -0.42;
         target.rSrx = 0.15; target.rErx = -1.95;
       } else if (isStrike) {
-        target.pz = 0.26; target.try = 0.52;
+        target.pz = 0.3; target.try = 0.52;
         target.rSrx = -1.58; target.rSry = 0.16; target.rErx = -0.08;
       }
     } else if (a.type === 'hook') {
@@ -606,16 +611,16 @@ export class Opponent {
         target.try = 0.48;
         target.lSrx = -0.8; target.lSry = 0.65; target.lSrz = 1.05; target.lErx = -1.25;
       } else if (isStrike) {
-        target.pz = 0.22; target.try = -0.65;
-        target.lSrx = -1.35; target.lSry = -0.85; target.lSrz = 0.45; target.lErx = -1.35;
+        target.pz = 0.26; target.try = -0.65;
+        target.lSrx = -1.35; target.lSry = -0.85; target.lSrz = 0.45; target.lErx = -1.25;
       }
     } else if (a.type === 'uppercut') {
       if (isWindup) {
         target.py = 0.78; target.try = -0.3; target.trx = 0.2;
         target.rSrx = 0.35; target.rErx = -1.15;
       } else if (isStrike) {
-        target.py = 0.98; target.pz = 0.22; target.try = 0.38; target.trx = -0.1;
-        target.rSrx = -1.95; target.rSry = 0.25; target.rErx = -1.35;
+        target.py = 0.98; target.pz = 0.26; target.try = 0.38; target.trx = -0.1;
+        target.rSrx = -1.9; target.rSry = 0.25; target.rErx = -1.2;
       }
     }
 

@@ -37,7 +37,6 @@ export class PlayerArms {
     const skinColor = 0xf1b892;
     const cuffColor = 0xf8f9fa;
 
-    // 1. Khớp vai
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.44, -0.58, -0.06);
     this.root.add(shoulder);
@@ -48,7 +47,6 @@ export class PlayerArms {
     upperArm.position.z = -0.18;
     shoulder.add(upperArm);
 
-    // 2. Khớp khuỷu tay
     const elbow = new THREE.Group();
     elbow.position.set(0, 0, -0.36);
     shoulder.add(elbow);
@@ -59,7 +57,6 @@ export class PlayerArms {
     forearm.position.z = -0.17;
     elbow.add(forearm);
 
-    // 3. Khớp cổ tay + băng quấn + găng boxing
     const wrist = new THREE.Group();
     wrist.position.set(0, 0, -0.34);
     elbow.add(wrist);
@@ -120,9 +117,9 @@ export class PlayerArms {
         erx: 1.15, ery: s * 0.36, wrz: 0
       },
       jabStrike: {
-        spx: -s * 0.06, spy: 0.08, spz: -0.44,
-        srx: 0.24, sry: s * 0.36, srz: 0,
-        erx: 0.14, ery: 0, wrz: -s * 0.9
+        spx: -s * 0.06, spy: 0.12, spz: -0.44,
+        srx: 0.26, sry: s * 0.36, srz: 0,
+        erx: 0.12, ery: 0, wrz: -s * 0.9
       },
       crossWindup: {
         spx: s * 0.08, spy: -0.03, spz: 0.14,
@@ -130,19 +127,19 @@ export class PlayerArms {
         erx: 1.18, ery: s * 0.3, wrz: 0
       },
       crossStrike: {
-        spx: -s * 0.1, spy: 0.1, spz: -0.54,
+        spx: -s * 0.1, spy: 0.13, spz: -0.54,
         srx: 0.28, sry: s * 0.46, srz: 0,
         erx: 0.08, ery: 0, wrz: -s * 1.15
       },
       hookWindup: {
-        spx: s * 0.16, spy: 0.04, spz: 0.06,
-        srx: 0.05, sry: -s * 0.42, srz: s * 0.3,
+        spx: s * 0.16, spy: 0.06, spz: 0.06,
+        srx: 0.08, sry: -s * 0.42, srz: s * 0.3,
         erx: 0.45, ery: s * 1.05, wrz: -s * 0.6
       },
       hookStrike: {
-        spx: -s * 0.05, spy: 0.12, spz: -0.3,
-        srx: 0.18, sry: s * 0.88, srz: -s * 0.15,
-        erx: 0.22, ery: s * 1.08, wrz: -s * 1.2
+        spx: -s * 0.04, spy: 0.16, spz: -0.44,
+        srx: 0.22, sry: s * 0.85, srz: -s * 0.15,
+        erx: 0.18, ery: s * 0.96, wrz: -s * 1.2
       },
       upperWindup: {
         spx: s * 0.04, spy: -0.26, spz: 0.06,
@@ -150,9 +147,9 @@ export class PlayerArms {
         erx: 1.12, ery: s * 0.22, wrz: s * 0.4
       },
       upperStrike: {
-        spx: -s * 0.08, spy: 0.16, spz: -0.34,
-        srx: 0.56, sry: s * 0.44, srz: 0,
-        erx: 0.88, ery: s * 0.12, wrz: s * 0.75
+        spx: -s * 0.08, spy: 0.2, spz: -0.46,
+        srx: 0.52, sry: s * 0.44, srz: 0,
+        erx: 0.72, ery: s * 0.12, wrz: s * 0.75
       }
     });
 
@@ -172,22 +169,40 @@ export class PlayerArms {
     this.isBlocking = false;
 
     const map = {
-      jab: { side: 'left', dur: 0.26, w: 'jabWindup', s: 'jabStrike' },
-      cross: { side: 'right', dur: 0.34, w: 'crossWindup', s: 'crossStrike' },
-      hook: { side: 'left', dur: 0.4, w: 'hookWindup', s: 'hookStrike' },
-      uppercut: { side: 'right', dur: 0.46, w: 'upperWindup', s: 'upperStrike' }
+      jab: { side: 'left', dur: 0.25, w: 'jabWindup', s: 'jabStrike' },
+      cross: { side: 'right', dur: 0.33, w: 'crossWindup', s: 'crossStrike' },
+      hook: { side: 'left', dur: 0.39, w: 'hookWindup', s: 'hookStrike' },
+      uppercut: { side: 'right', dur: 0.45, w: 'upperWindup', s: 'upperStrike' }
     };
 
     const cfg = map[type];
     if (!cfg || this.anim.isBusy(cfg.side)) return false;
 
     this.anim.play(cfg.side, {
+      type,
       duration: cfg.dur,
       windup: this.poses[cfg.side][cfg.w],
       strike: this.poses[cfg.side][cfg.s],
       onPeak: () => onPeak?.(type, this.getGloveWorldPosition(cfg.side))
     });
     return true;
+  }
+
+  getActiveStrikes() {
+    const strikes = [];
+    for (const side of ['left', 'right']) {
+      if (this.anim.isStrikeWindow(side)) {
+        const track = this.anim.getTrack(side);
+        strikes.push({
+          side,
+          type: track.type,
+          glovePos: this.getGloveWorldPosition(side),
+          gloveRadius: 0.19,
+          markHit: () => this.anim.markHit(side)
+        });
+      }
+    }
+    return strikes;
   }
 
   setBlock(active) {

@@ -11,15 +11,14 @@ export class SceneManager {
       antialias: true,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // Texture 3 dải màu tạo hiệu ứng Cel-Shading rõ rệt
+    // Texture 3 dải màu tạo Cel-Shading rõ nét
     this.toonGradient = this.createToonGradient();
-
     this.setupLights();
   }
 

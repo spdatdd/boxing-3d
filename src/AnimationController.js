@@ -25,7 +25,9 @@ export class AnimationController {
     this.activeTrack[side] = {
       ...config,
       elapsed: 0,
-      peakFired: false
+      progress: 0,
+      peakFired: false,
+      hasHit: false
     };
   }
 
@@ -33,18 +35,33 @@ export class AnimationController {
     return this.activeTrack[side] !== null;
   }
 
+  getTrack(side) {
+    return this.activeTrack[side];
+  }
+
+  isStrikeWindow(side) {
+    const t = this.activeTrack[side];
+    return Boolean(t && !t.hasHit && t.progress >= 0.28 && t.progress <= 0.56);
+  }
+
+  markHit(side) {
+    if (this.activeTrack[side]) {
+      this.activeTrack[side].hasHit = true;
+    }
+  }
+
   clearAll() {
     this.activeTrack.left = null;
     this.activeTrack.right = null;
   }
 
-  // Tính pose 3 pha: Anticipation -> Strike -> Recovery
   updateSide(side, dt, guardPose) {
     const track = this.activeTrack[side];
     if (!track) return null;
 
     track.elapsed += dt;
     const p = Math.min(1, track.elapsed / track.duration);
+    track.progress = p;
 
     let pose;
     if (p < 0.22) {

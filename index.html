@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Arcade Boxing 3D - Giai đoạn 3</title>
-  <link rel="stylesheet" href="./style.css" />
+  <title>Arcade Boxing 3D - Giai đoạn 5 (Full)</title>
+  <link rel="stylesheet" href="./style.css?v=5" />
   <script type="importmap">
   {
     "imports": {
@@ -16,27 +16,43 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
+  <!-- Hiển thị lỗi runtime/WebGL trực tiếp thay vì màn hình đen -->
+  <div id="error-overlay" class="hidden"></div>
+
+  <div id="screen-flash"></div>
+  <div id="floating-layer"></div>
+
+  <div id="combat-bars">
+    <div class="fighter-hud">
+      <div class="bar-label"><span>BẠN</span><span id="p-hp-val">100</span></div>
+      <div class="bar-track"><div id="p-hp-fill" class="bar-fill hp-player"></div></div>
+      <div class="bar-track thin"><div id="p-st-fill" class="bar-fill st-player"></div></div>
+    </div>
+
+    <div id="combo-badge" class="hidden">
+      <span id="combo-count">0</span>
+      <small>COMBO</small>
+    </div>
+
+    <div class="fighter-hud right">
+      <div class="bar-label"><span id="o-hp-val">120</span><span id="o-name">IRON JAW</span></div>
+      <div class="bar-track"><div id="o-hp-fill" class="bar-fill hp-opp"></div></div>
+      <div class="bar-track thin"><div id="o-stun-fill" class="bar-fill stun-opp"></div></div>
+    </div>
+  </div>
+
   <div id="debug-bar">
-    <div class="debug-row">
-      <button data-color="red">Găng Đỏ</button>
-      <button data-color="blue">Găng Xanh</button>
-      <button data-color="black">Găng Đen</button>
-      <button data-color="yellow">Găng Vàng</button>
-      <button data-action="hit">Player Hit</button>
-      <button data-action="ko">Player KO</button>
-    </div>
-    <div class="debug-row">
-      <button data-opp-preset="ironJaw">AI Đỏ</button>
-      <button data-opp-preset="flashKid">AI Lục</button>
-      <button data-opp-preset="iceCold">AI Lam</button>
-      <button data-opp-preset="goldenKing">AI Vàng</button>
-      <button data-opp-act="attack">AI Đấm</button>
-      <button data-opp-act="block">AI Đỡ</button>
-      <button data-opp-act="dodge">AI Né</button>
-      <button data-opp-act="hit">AI Trúng</button>
-      <button data-opp-act="stun">AI Choáng</button>
-      <button data-opp-act="ko">AI KO/Dậy</button>
-    </div>
+    <span id="ai-state-pill">AI: IDLE</span>
+    <button id="btn-toggle-ai">AI: BẬT</button>
+    <button data-opp-preset="ironJaw">Iron Jaw</button>
+    <button data-opp-preset="flashKid">Flash Kid</button>
+    <button data-opp-preset="iceCold">Ice Cold</button>
+    <button data-opp-preset="goldenKing">Golden King</button>
+    <button data-color="red">Đỏ</button>
+    <button data-color="blue">Xanh</button>
+    <button data-color="black">Đen</button>
+    <button data-color="yellow">Vàng</button>
+    <button data-action="reset">Đấu Lại (R)</button>
   </div>
 
   <div id="touch-test-ui">
@@ -53,6 +69,23 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script>
+    (function () {
+      function showFatalError(msg) {
+        var box = document.getElementById('error-overlay');
+        if (!box) return;
+        box.classList.remove('hidden');
+        box.textContent = 'LỖI KHỞI CHẠY: ' + msg;
+      }
+      window.addEventListener('error', function (e) {
+        showFatalError(e.message || 'Lỗi JavaScript không xác định');
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        var reason = e.reason && e.reason.message ? e.reason.message : String(e.reason);
+        showFatalError(reason);
+      });
+    })();
+  </script>
+  <script type="module" src="./src/main.js?v=5"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export class CameraController {
   constructor() {
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 100);
+    this.camera.rotation.order = 'YXZ';
     this.baseY = 1.65;
     this.baseZ = 1.45;
     this.camera.position.set(0, this.baseY, this.baseZ);
@@ -15,6 +16,7 @@ export class CameraController {
     this.shakeDuration = 0;
     this.shakeIntensity = 0;
 
+    this.targetYaw = 0;
     this.isKnockedOut = false;
     this.koProgress = 0;
 
@@ -22,10 +24,19 @@ export class CameraController {
   }
 
   resize(width, height) {
-    const aspect = width / height;
+    const aspect = width / Math.max(1, height);
     this.camera.aspect = aspect;
     this.camera.fov = aspect < 1 ? Math.min(82, 60 / Math.pow(aspect, 0.42)) : 60;
     this.camera.updateProjectionMatrix();
+  }
+
+  setLookTarget(targetX, targetZ) {
+    if (this.isKnockedOut) return;
+    const dx = targetX;
+    const dz = this.baseZ - targetZ;
+    if (dz <= 0.1) return;
+    const yaw = -Math.atan2(dx, dz);
+    this.targetYaw = THREE.MathUtils.clamp(yaw, -0.55, 0.55);
   }
 
   triggerDodge(dir) {
@@ -51,6 +62,7 @@ export class CameraController {
     this.koProgress = 0;
     this.dodgeDir = 0;
     this.dodgeTimer = 0;
+    this.targetYaw = 0;
     this.camera.position.set(0, this.baseY, this.baseZ);
     this.camera.rotation.set(0, 0, 0);
   }
@@ -80,6 +92,7 @@ export class CameraController {
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetX, smooth);
     this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, targetY, smooth);
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, this.baseZ, smooth);
+    this.camera.rotation.y = THREE.MathUtils.lerp(this.camera.rotation.y, this.targetYaw, Math.min(1, dt * 8));
     this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, targetRotZ, smooth);
     this.camera.rotation.x = THREE.MathUtils.lerp(this.camera.rotation.x, targetRotX, smooth);
 
