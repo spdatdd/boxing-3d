@@ -2,9 +2,9 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Arcade Boxing 3D - Giai đoạn 5 (Full)</title>
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Arcade Boxing 3D</title>
+  <link rel="stylesheet" href="./style.css?v=6" />
   <script type="importmap">
   {
     "imports": {
@@ -16,56 +16,187 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Hiển thị lỗi runtime/WebGL trực tiếp thay vì màn hình đen -->
   <div id="error-overlay" class="hidden"></div>
-
   <div id="screen-flash"></div>
   <div id="floating-layer"></div>
 
-  <div id="combat-bars">
-    <div class="fighter-hud">
-      <div class="bar-label"><span>BẠN</span><span id="p-hp-val">100</span></div>
-      <div class="bar-track"><div id="p-hp-fill" class="bar-fill hp-player"></div></div>
-      <div class="bar-track thin"><div id="p-st-fill" class="bar-fill st-player"></div></div>
+  <!-- Biểu ngữ thông báo hiệp đấu (HIỆP 1 - FIGHT!) -->
+  <div id="round-banner" class="hidden">
+    <div id="round-banner-title">HIỆP 1</div>
+    <div id="round-banner-sub">FIGHT!</div>
+  </div>
+
+  <!-- 1. HUD CHIẾN ĐẤU -->
+  <div id="fight-hud" class="hidden">
+    <div class="hud-top">
+      <div class="fighter-hud">
+        <div class="bar-label">
+          <span>BẠN</span>
+          <span id="p-hp-val">100</span>
+        </div>
+        <div class="bar-track"><div id="p-hp-fill" class="bar-fill hp-player"></div></div>
+        <div class="bar-track thin"><div id="p-st-fill" class="bar-fill st-player"></div></div>
+        <div class="score-line">ĐIỂM: <span id="hud-score">0</span></div>
+      </div>
+
+      <div class="hud-center">
+        <div class="round-pill" id="hud-round">HIỆP 1/3</div>
+        <div class="timer-box" id="hud-timer">01:30</div>
+        <button id="btn-pause" class="icon-btn" aria-label="Tạm dừng">❚❚</button>
+      </div>
+
+      <div class="fighter-hud right">
+        <div class="bar-label">
+          <span id="o-hp-val">120</span>
+          <span id="o-name">IRON JAW</span>
+        </div>
+        <div class="bar-track"><div id="o-hp-fill" class="bar-fill hp-opp"></div></div>
+        <div class="bar-track thin"><div id="o-stun-fill" class="bar-fill stun-opp"></div></div>
+        <div class="score-line right">CHOÁNG</div>
+      </div>
     </div>
 
     <div id="combo-badge" class="hidden">
-      <span id="combo-count">0</span>
+      <span id="combo-count">x2</span>
       <small>COMBO</small>
     </div>
+  </div>
 
-    <div class="fighter-hud right">
-      <div class="bar-label"><span id="o-hp-val">120</span><span id="o-name">IRON JAW</span></div>
-      <div class="bar-track"><div id="o-hp-fill" class="bar-fill hp-opp"></div></div>
-      <div class="bar-track thin"><div id="o-stun-fill" class="bar-fill stun-opp"></div></div>
+  <!-- 2. ĐIỀU KHIỂN CẢM ỨNG MOBILE -->
+  <div id="mobile-controls" class="hidden">
+    <div class="touch-cluster left-cluster">
+      <button class="touch-btn def-btn" data-action="dodgeLeft">◄<span>NÉ TRÁI</span></button>
+      <button class="touch-btn block-btn" data-action="block">⛨<span>ĐỠ</span></button>
+      <button class="touch-btn def-btn" data-action="dodgeRight">►<span>NÉ PHẢI</span></button>
+    </div>
+    <div class="touch-cluster right-cluster">
+      <button class="touch-btn atk-btn jab" data-action="jab">JAB<span>NHANH</span></button>
+      <button class="touch-btn atk-btn cross" data-action="cross">CROSS<span>THẲNG</span></button>
+      <button class="touch-btn atk-btn hook" data-action="hook">HOOK<span>XUYÊN THỦ</span></button>
+      <button class="touch-btn atk-btn upper" data-action="uppercut">UPPER<span>MẠNH</span></button>
     </div>
   </div>
 
-  <div id="debug-bar">
-    <span id="ai-state-pill">AI: IDLE</span>
-    <button id="btn-toggle-ai">AI: BẬT</button>
-    <button data-opp-preset="ironJaw">Iron Jaw</button>
-    <button data-opp-preset="flashKid">Flash Kid</button>
-    <button data-opp-preset="iceCold">Ice Cold</button>
-    <button data-opp-preset="goldenKing">Golden King</button>
-    <button data-color="red">Đỏ</button>
-    <button data-color="blue">Xanh</button>
-    <button data-color="black">Đen</button>
-    <button data-color="yellow">Vàng</button>
-    <button data-action="reset">Đấu Lại (R)</button>
+  <!-- 3. MAIN MENU -->
+  <div id="screen-menu" class="menu-overlay">
+    <div class="arcade-card">
+      <div class="game-tag">FIRST-PERSON 3D</div>
+      <h1 class="game-title">ARCADE<br /><span>BOXING</span></h1>
+      <p class="menu-subtitle">ĐẤU ĐÀI CEL-SHADING • MOBILE &amp; DESKTOP</p>
+      <div class="menu-actions">
+        <button id="btn-menu-play" class="arcade-btn primary">VÀO ĐẤU</button>
+        <button id="btn-menu-settings" class="arcade-btn secondary">CÀI ĐẶT</button>
+      </div>
+      <div class="controls-hint">
+        Desktop: <b>J</b> Jab • <b>K</b> Cross • <b>U</b> Hook • <b>I</b> Upper • <b>Space</b> Đỡ • <b>A/D</b> Né • <b>Esc</b> Dừng
+      </div>
+    </div>
   </div>
 
-  <div id="touch-test-ui">
-    <div class="pad left-pad">
-      <button data-action="dodgeLeft">◄ NÉ</button>
-      <button data-action="block">ĐỠ</button>
-      <button data-action="dodgeRight">NÉ ►</button>
+  <!-- 4. CHỌN ĐỐI THỦ & MÀU GĂNG -->
+  <div id="screen-select" class="menu-overlay hidden">
+    <div class="arcade-card wide select-card">
+      <h2 class="panel-title">CHỌN TRẬN ĐẤU</h2>
+
+      <div class="select-section">
+        <div class="section-label">MÀU GĂNG CỦA BẠN</div>
+        <div id="glove-picker" class="choice-row">
+          <button class="swatch-btn active" data-glove="red"><span class="dot red"></span>ĐỎ</button>
+          <button class="swatch-btn" data-glove="blue"><span class="dot blue"></span>XANH</button>
+          <button class="swatch-btn" data-glove="black"><span class="dot black"></span>ĐEN</button>
+          <button class="swatch-btn" data-glove="yellow"><span class="dot yellow"></span>VÀNG</button>
+        </div>
+      </div>
+
+      <div class="select-section">
+        <div class="section-label">ĐỐI THỦ AI</div>
+        <div id="opponent-picker" class="opp-grid">
+          <button class="opp-card active" data-opp="ironJaw">
+            <strong>IRON JAW</strong>
+            <small>Cân bằng • Thủ chắc</small>
+          </button>
+          <button class="opp-card" data-opp="flashKid">
+            <strong>FLASH KID</strong>
+            <small>Tốc độ cao • Né nhanh</small>
+          </button>
+          <button class="opp-card" data-opp="iceCold">
+            <strong>ICE COLD</strong>
+            <small>Phản công gắt</small>
+          </button>
+          <button class="opp-card" data-opp="goldenKing">
+            <strong>GOLDEN KING</strong>
+            <small>Boss • Combo nặng</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu-actions row">
+        <button id="btn-select-back" class="arcade-btn secondary">QUAY LẠI</button>
+        <button id="btn-select-fight" class="arcade-btn primary">LÊN SÀN!</button>
+      </div>
     </div>
-    <div class="pad right-pad">
-      <button data-action="jab">JAB</button>
-      <button data-action="cross">CROSS</button>
-      <button data-action="hook">HOOK</button>
-      <button data-action="uppercut">UPPER</button>
+  </div>
+
+  <!-- 5. PAUSE MENU -->
+  <div id="screen-pause" class="menu-overlay hidden">
+    <div class="arcade-card">
+      <h2 class="panel-title">TẠM DỪNG</h2>
+      <div class="menu-actions">
+        <button id="btn-pause-resume" class="arcade-btn primary">TIẾP TỤC</button>
+        <button id="btn-pause-restart" class="arcade-btn warn">ĐẤU LẠI</button>
+        <button id="btn-pause-settings" class="arcade-btn secondary">CÀI ĐẶT</button>
+        <button id="btn-pause-menu" class="arcade-btn danger">MENU CHÍNH</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. VICTORY / DEFEAT -->
+  <div id="screen-result" class="menu-overlay hidden">
+    <div class="arcade-card">
+      <div id="result-badge" class="result-badge victory">CHIẾN THẮNG!</div>
+      <h2 id="result-title" class="panel-title">K.O. ĐỐI THỦ</h2>
+      <div class="result-stats">
+        <div><span>ĐIỂM SỐ</span><strong id="res-score">0</strong></div>
+        <div><span>COMBO MAX</span><strong id="res-combo">x0</strong></div>
+        <div><span>HIỆP KẾT THÚC</span><strong id="res-round">1</strong></div>
+      </div>
+      <div class="menu-actions">
+        <button id="btn-result-rematch" class="arcade-btn primary">ĐẤU LẠI</button>
+        <button id="btn-result-select" class="arcade-btn warn">ĐỔI ĐỐI THỦ</button>
+        <button id="btn-result-menu" class="arcade-btn secondary">MENU CHÍNH</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. SETTINGS -->
+  <div id="screen-settings" class="menu-overlay hidden">
+    <div class="arcade-card">
+      <h2 class="panel-title">CÀI ĐẶT</h2>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span>Chất lượng đồ họa</span>
+          <select id="set-quality">
+            <option value="high">Cao (Nét nhất)</option>
+            <option value="medium" selected>Trung bình (60 FPS)</option>
+            <option value="low">Thấp (Tiết kiệm pin)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Đổ bóng 3D</span>
+          <input id="set-shadows" type="checkbox" checked />
+        </label>
+        <label class="setting-row">
+          <span>Nút cảm ứng Mobile</span>
+          <select id="set-touch">
+            <option value="auto" selected>Tự động</option>
+            <option value="show">Luôn hiện</option>
+            <option value="hide">Ẩn</option>
+          </select>
+        </label>
+      </div>
+      <div class="menu-actions">
+        <button id="btn-settings-close" class="arcade-btn primary">XONG</button>
+      </div>
     </div>
   </div>
 
@@ -86,6 +217,6 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=5"></script>
+  <script type="module" src="./src/main.js?v=6"></script>
 </body>
 </html>

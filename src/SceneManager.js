@@ -11,7 +11,6 @@ export class SceneManager {
       antialias: true,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
@@ -20,6 +19,7 @@ export class SceneManager {
     // Texture 3 dải màu tạo Cel-Shading rõ nét
     this.toonGradient = this.createToonGradient();
     this.setupLights();
+    this.setQuality('medium');
   }
 
   createToonGradient() {
@@ -40,22 +40,47 @@ export class SceneManager {
     const ambient = new THREE.AmbientLight(0xdbe8ff, 0.85);
     this.scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e0, 1.55);
-    keyLight.position.set(3.5, 9, 4.5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 22;
+    this.keyLight = new THREE.DirectionalLight(0xfff5e0, 1.55);
+    this.keyLight.position.set(3.5, 9, 4.5);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.camera.near = 1;
+    this.keyLight.shadow.camera.far = 22;
     const d = 5.5;
-    keyLight.shadow.camera.left = -d;
-    keyLight.shadow.camera.right = d;
-    keyLight.shadow.camera.top = d;
-    keyLight.shadow.camera.bottom = -d;
-    this.scene.add(keyLight);
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.scene.add(this.keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x5ec8ff, 0.7);
     rimLight.position.set(-5, 5, -6);
     this.scene.add(rimLight);
+  }
+
+  // Điều chỉnh chất lượng đồ họa theo cấu hình máy
+  setQuality(level) {
+    const dpr = window.devicePixelRatio || 1;
+    if (level === 'low') {
+      this.renderer.setPixelRatio(Math.min(dpr, 1));
+    } else if (level === 'medium') {
+      this.renderer.setPixelRatio(Math.min(dpr, 1.5));
+    } else {
+      this.renderer.setPixelRatio(Math.min(dpr, 2));
+    }
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  setShadowsEnabled(enabled) {
+    this.renderer.shadowMap.enabled = enabled;
+    if (this.keyLight) {
+      this.keyLight.castShadow = enabled;
+    }
+    this.scene.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        obj.material.needsUpdate = true;
+      }
+    });
   }
 
   createToonMaterial(hexColor) {
